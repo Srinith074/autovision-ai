@@ -1,0 +1,79 @@
+# AutoVision AI — Phased Implementation Plan
+
+This plan prioritizes fixes for every confirmed finding in [AUDIT.md](./AUDIT.md) across Phases 2–7.
+
+> **Approval Gate:** No application source code will be modified, nor legacy files deleted, until Phase 1 is reviewed and approved.
+
+---
+
+## Phase 2 — Backend Security & Session Hardening (Status: COMPLETED & VERIFIED)
+
+All Phase 2 requirements implemented and verified with `backend/tests/test_security.py` (37 assertions passing):
+1. **Replace `video_path` with Validated `upload_id`:**
+   - `POST /api/upload` saves files using a server-generated `upload_id` (`uuid4().hex`) under `UPLOADS_DIR`, storing sanitized `Path(file.filename).name` only as display metadata.
+   - `DetectionRequest` accepts `upload_id: Optional[str]` and `use_sample: bool` (rejecting arbitrary filesystem paths).
+   - Validated `session_id` format (strict hex/regex) and verified `.resolve().is_relative_to(...)` on all file operations.
+2. **Private Session Isolation & Token Auth:**
+   - Issued 128-bit `session_id` + `session_token` (`secrets.token_urlsafe(24)`) on `POST /api/detect`.
+   - Protected `/api/status/{id}`, `/api/results/{id}`, `/api/stream/video/{id}`, `/api/download/video/{id}`, and `/api/download/csv/{id}` with `X-Session-Token` (or `?token=` for media/download links).
+   - Removed public `StaticFiles` mounts (`/uploads`, `/outputs/videos`) and removed global `/api/latest-result` cross-user leakage.
+3. **Upload, Media, Rate & Concurrency Controls:**
+   - Validated non-empty uploads, extension + OpenCV container readability (`cv2.VideoCapture` open + >= 1 decodable frame) on upload.
+   - Enforced `MAX_UPLOAD_SIZE_MB`, `MAX_VIDEO_DURATION_SEC`, `MAX_VIDEO_FRAMES`, and `MAX_VIDEO_RESOLUTION`.
+   - Added per-IP sliding-window rate limiting on `/api/upload` and `/api/detect` (`429`), and bounded concurrent inference jobs via `ThreadPoolExecutor` (`MAX_CONCURRENT_JOBS=1`).
+4. **TTL Cleanup, CORS & Error Sanitization:**
+   - Background cleanup task deleting expired uploads, annotated videos, CSVs, and stale sessions.
+   - Restricted `CORSMiddleware` to explicit `ALLOWED_ORIGINS` (dropped `*.vercel.app` wildcard regex and `allow_credentials=False`).
+   - Logged tracebacks server-side; returned sanitized error messages to clients.
+
+---
+
+## Phase 3 — ML Pipeline & Browser-Playable Video Encoding (Status: COMPLETED & VERIFIED)
+
+All Phase 3 requirements implemented and verified with `test_tracker_isolation.py`, `test_device_benchmark.py`, and `verify_chrome_video.mjs`:
+1. **Per-Session Tracker Isolation & Explicit ByteTrack:**
+   - Decoupled shared YOLO inference (`model.predict()` under thread lock) from a **per-session ByteTrack instance** (`BYTETracker(args=cfg)` from `bytetrack.yaml`). Sequential and concurrent runs consistently reset to Track ID 1 without ID accumulation.
+2. **Fix Classification Consistency & Duplicate Counting:**
+   - Replaced first-frame class locking with **confidence-weighted class voting** across all observations of each trajectory.
+   - Enabled all 5 vehicle classes: `Car`, `Truck`, `Bus`, `Motorcycle`, `Bicycle`.
+   - Enforced `min_track_frames=3` to filter single-frame false alarms.
+3. **Browser-Compatible H.264 Encoding & Robust Video I/O:**
+   - Implemented `H264VideoEncoder` piping raw BGR frames to FFmpeg (`libx264`, `yuv420p`, `+faststart`).
+   - Verified active Chrome playback via automated CDP (`readyState: 4`, `error: null`, duration `37.69s`, active playback).
+   - Handled empty/corrupt videos with immediate runtime rejection and clean resource release.
+4. **Apple MPS Support & Device Benchmarks:**
+   - Added device selection (`mps`, `cuda`, `cpu`) with auto CPU fallback.
+   - Apple MPS benchmarked at **114.5 Inference FPS** (vs 60.1 FPS on CPU, 1.91x speedup).
+   - Full evaluation report documented in [ML_EVALUATION.md](./ML_EVALUATION.md) with 10-vehicle ground-truth dataset (100% recall, 100% classification accuracy, 83.3% F1 score).
+
+---
+
+---
+
+## Phase 4 — Frontend Fixes & Responsive UX (Status: COMPLETED & VERIFIED)
+
+All Phase 4 requirements implemented and validated via `backend/tests/test_frontend_e2e.mjs` and documented in [FRONTEND_QA.md](./FRONTEND_QA.md):
+1. **Fix API Routing:** Default `API_HOST_URL` in `frontend/src/services/api.ts` to `''` (relative Vite proxy) when `VITE_API_URL` is unset, and updated `frontend/.env.example`.
+2. **Lift Session State & Safe Polling:** Implemented `DetectionContext` backed by `sessionStorage`. Active processing continues across page navigation; browser refresh restores session state without capability token leaks. Sequential `setTimeout` polling with `AbortController` replaced overlapping `setInterval`.
+3. **Complete 5-Class UI, Video Streaming & Drag-and-Drop:** Integrated `Bicycle` across Dashboard, live Detection HUD, and Results KPI grid. Wired drag-and-drop file upload with format/size validation. Embedded `<video>` using authenticated inline stream with `referrerpolicy="no-referrer"` and error fallback.
+4. **Mobile Responsiveness, Accessibility & Clean Copy:** Responsive mobile drawer in `Sidebar.tsx` (verified zero overflow on 375px, 390px, 768px, 1024px, 1440px). Updated title to `AutoVision AI`, added radar SVG favicon, enriched `AboutPage.tsx` with architecture and MIT attribution, and resolved all 14 `oxlint` warnings (0 warnings, 0 errors). Captured 9 desktop and mobile screenshots in `docs/screenshots/`.
+
+---
+
+## Phase 5 — Repository Cleanup (Priority: P2 — Requires Explicit Deletion Approval)
+
+1. After explicit confirmation, remove unused duplicate "v2" backend modules (`api/`, `core/`, `database/`, `schemas/`, `services/`, `tracking/`, `analytics/`, `yolo_detector.py`, `test_run_session.py`), hardcoded `test_remote_*.py`, and legacy TF 1.x files (`vehicle_detection_main.py`, `ssd_mobilenet_v1_coco_2018_01_28/`, `utils/`, `data/`, `protos/`, `detected_vehicles/`, `traffic_measurement.csv`).
+2. Preserve `LICENSE` (MIT Copyright (c) 2018 Ozlu) and Ahmet Özlü attribution in `README.md` and `AboutPage.tsx`.
+3. Consolidate `requirements.txt` and `backend/requirements.txt` into pinned dependencies (using `opencv-python-headless` only for backend), modernize `Dockerfile` + `docker-compose.yml` (Python 3.11 + `ffmpeg`), and refine `.gitignore` / `.env.example`.
+
+---
+
+## Phase 6 — Automated Testing Suite (Priority: P1)
+
+Implement and run automated `pytest` + frontend build/lint + localhost E2E tests covering health, upload validation (valid, corrupt, empty, oversized, traversal), session token isolation (`401`/`403`), `video_path` rejection, bounded concurrency without Track ID leakage, ByteTrack + multi-class voting, CSV/API parity, H.264 video streamability, TTL cleanup, and React production build.
+
+---
+
+## Phase 7 — Deployment Preparation (Priority: P2)
+
+Evaluate Render Free Tier (512 MB RAM vs ~415 MB measured RSS) vs Render Starter / Hugging Face Spaces, optimize memory (`MAX_CONCURRENT_JOBS=1`, `gc.collect()`, optional frame resize cap, CPU PyTorch wheel), fix `render.yaml` (`rootDir` at repo root so `input_video.mp4` resolves), review Ultralytics AGPL-3.0 + sample video rights, and finalize `README.md`, `DEPLOYMENT.md`, and a deployment checklist.

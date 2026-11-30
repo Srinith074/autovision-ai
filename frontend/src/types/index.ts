@@ -3,9 +3,19 @@ export type VehicleClass = 'Car' | 'Motorcycle' | 'Bus' | 'Truck' | 'Bicycle';
 export interface HealthStatus {
   status: string;
   system: string;
+  version?: string;
+  timestamp?: number;
   compute_device: string;
-  model_loaded: string;
+  device?: string;
+  model_loaded: boolean | string;
+  max_upload_size_mb?: number;
+  max_video_duration_sec?: number;
   sample_video_available: boolean;
+  storage?: {
+    ephemeral: boolean;
+    uploads_ready: boolean;
+    outputs_ready: boolean;
+  };
 }
 
 export interface TrackedVehicle {
@@ -14,12 +24,26 @@ export interface TrackedVehicle {
   confidence: number;
   first_frame: number;
   last_frame: number;
+  observed_frames?: number;
+  duration_frames?: number;
+  first_timestamp?: number;
+  last_timestamp?: number;
 }
+
+export type ProcessingState =
+  | 'idle'
+  | 'uploading'
+  | 'validating'
+  | 'queued'
+  | 'processing'
+  | 'encoding'
+  | 'completed'
+  | 'failed';
 
 export interface DetectionResult {
   session_id: string;
   source_name: string;
-  status: 'processing' | 'completed' | 'failed';
+  status: 'processing' | 'completed' | 'failed' | 'queued';
   progress_percent: number;
   processed_frames: number;
   total_frames: number;
@@ -37,6 +61,9 @@ export interface DetectionResult {
   video_url: string;
   csv_url: string;
   tracked_vehicles: TrackedVehicle[];
+  device?: string;
+  device_label?: string;
+  encoder_backend?: string;
   error?: string | null;
   available?: boolean;
 }

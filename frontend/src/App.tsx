@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Navbar } from './components/Navbar';
 import { Sidebar, PageId } from './components/Sidebar';
 import { DashboardPage } from './pages/DashboardPage';
@@ -6,55 +6,89 @@ import { DetectionPage } from './pages/DetectionPage';
 import { ResultsPage } from './pages/ResultsPage';
 import { AboutPage } from './pages/AboutPage';
 import { api } from './services/api';
-import { HealthStatus, DetectionResult } from './types';
+import { HealthStatus } from './types';
+import { DetectionProvider } from './context/DetectionContext';
+import { useDetection } from './context/useDetection';
 
-export function App() {
-  const [currentPage, setCurrentPage] = useState<PageId>('dashboard');
-  const [health, setHealth] = useState<HealthStatus | null>(null);
-  const [latestResult, setLatestResult] = useState<DetectionResult | null>(null);
-  const [isBackendConnected, setIsBackendConnected] = useState<boolean>(false);
+const pageTitles: Record<PageId, string> = {
+  dashboard: 'AutoVision AI Dashboard',
+  detection: 'Vehicle Detection Pipeline',
+  results: 'Detection Results & Download',
+  about: 'About Project & Methodology',
+};
 
-  useEffect(() => {
-    checkHealthAndResult();
-    const interval = setInterval(checkHealthAndResult, 8000);
-    return () => clearInterval(interval);
+function AppMain() {
+  const [currentPage, setCurrentPageState] = useState<PageId>(() => {
+    try {
+      const saved = sessionStorage.getItem('autovision_active_page');
+      if (saved && ['dashboard', 'detection', 'results', 'about'].includes(saved)) {
+        return saved as PageId;
+      }
+    } catch {}
+    return 'dashboard';
+  });
+
+  const setCurrentPage = useCallback((page: PageId) => {
+    setCurrentPageState(page);
+    try {
+      sessionStorage.setItem('autovision_active_page', page);
+    } catch {}
   }, []);
 
-  const checkHealthAndResult = async () => {
-    try {
-      const healthData = await api.getHealth();
-      setHealth(healthData);
-      setIsBackendConnected(true);
+  const [isMobileNavOpen, setIsMobileNavOpen] = useState<boolean>(false);
+  const [health, setHealth] = useState<HealthStatus | null>(null);
+  const [isBackendConnected, setIsBackendConnected] = useState<boolean>(false);
 
-      const latest = await api.getLatestResult();
-      if (latest && latest.session_id) {
-        setLatestResult(latest);
-      }
-    } catch (err) {
+  const {
+    activeSession,
+    activeStatus,
+    latestResult,
+    isProcessing,
+  } = useDetection();
+
+  const checkHealth = useCallback(async () => {
+    try {
+      const data = await api.getHealth();
+      setHealth(data);
+      setIsBackendConnected(true);
+    } catch {
       setIsBackendConnected(false);
     }
-  };
+  }, []);
 
-  const handleDetectionComplete = async (sessionId: string) => {
-    try {
-      const res = await api.getResults(sessionId);
-      setLatestResult(res);
-    } catch (err) {
-      console.error('Failed to fetch completed results:', err);
-    }
-  };
-
-  const pageTitles: Record<PageId, string> = {
-    dashboard: 'AutoVision AI Dashboard',
-    detection: 'Vehicle Detection Pipeline',
-    results: 'Detection Results & Download',
-    about: 'About Project & Methodology',
-  };
+  useEffect(() => {
+    let active = true;
+    const run = async () => {
+      try {
+        const data = await api.getHealth();
+        if (active) {
+          setHealth(data);
+          setIsBackendConnected(true);
+        }
+      } catch {
+        if (active) {
+          setIsBackendConnected(false);
+        }
+      }
+    };
+    const t = setTimeout(run, 0);
+    const interval = setInterval(run, 10000);
+    return () => {
+      active = false;
+      clearTimeout(t);
+      clearInterval(interval);
+    };
+  }, []);
 
   return (
     <div className="flex min-h-screen bg-[#070b14] text-slate-100 antialiased selection:bg-cyan-500 selection:text-slate-950">
-      {/* 4-Page Sidebar */}
-      <Sidebar currentPage={currentPage} onSelectPage={setCurrentPage} />
+      {/* 4-Page Sidebar (Desktop sticky + Mobile slide-over drawer) */}
+      <Sidebar
+        currentPage={currentPage}
+        onSelectPage={setCurrentPage}
+        isMobileOpen={isMobileNavOpen}
+        onCloseMobile={() => setIsMobileNavOpen(false)}
+      />
 
       {/* Main View Area */}
       <div className="flex-1 flex flex-col min-w-0">
@@ -62,11 +96,14 @@ export function App() {
           pageTitle={pageTitles[currentPage]}
           health={health}
           isBackendConnected={isBackendConnected}
-          onRefreshHealth={checkHealthAndResult}
+          onRefreshHealth={checkHealth}
           onNavigateToUpload={() => setCurrentPage('detection')}
+          onOpenMobileNav={() => setIsMobileNavOpen(true)}
+          isProcessing={isProcessing}
+          progressPercent={activeStatus?.progress_percent || 0}
         />
 
-        <main className="flex-1 p-6 lg:p-8 max-w-7xl mx-auto w-full">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
           {currentPage === 'dashboard' && (
             <DashboardPage
               latestResult={latestResult}
@@ -77,7 +114,6 @@ export function App() {
 
           {currentPage === 'detection' && (
             <DetectionPage
-              onDetectionComplete={handleDetectionComplete}
               onNavigateToResults={() => setCurrentPage('results')}
             />
           )}
@@ -85,6 +121,7 @@ export function App() {
           {currentPage === 'results' && (
             <ResultsPage
               result={latestResult}
+              sessionToken={activeSession?.sessionToken || null}
               onNavigateToDetection={() => setCurrentPage('detection')}
             />
           )}
@@ -93,6 +130,14 @@ export function App() {
         </main>
       </div>
     </div>
+  );
+}
+
+export function App() {
+  return (
+    <DetectionProvider>
+      <AppMain />
+    </DetectionProvider>
   );
 }
 

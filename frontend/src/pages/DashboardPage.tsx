@@ -8,8 +8,7 @@ import {
   Upload,
   ArrowRight,
   CheckCircle2,
-  AlertCircle,
-  Play
+  AlertCircle
 } from 'lucide-react';
 import { DetectionResult } from '../types';
 

@@ -1,0 +1,12 @@
+# ==============================================================================
+# AutoVision AI - ByteTrack Multi-Object Tracker Configuration
+# Reference: Zhang et al., "ByteTrack: Multi-Object Tracking by Associating
+#            Every Detection Box", ECCV 2022
+# ==============================================================================
+tracker_type: bytetrack
+track_high_thresh: 0.30   # High-confidence detection threshold (first association stage)
+track_low_thresh: 0.10    # Low-confidence detection recovery threshold (second association stage)
+new_track_thresh: 0.35    # Score threshold required to initialize a new track
+track_buffer: 30          # Frames to retain a lost track before terminating it
+match_thresh: 0.80        # IoU distance threshold for Kalman filter association
+fuse_score: True          # Fuse detection confidence with motion similarity for association
