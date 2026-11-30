@@ -61,8 +61,11 @@ reports/*
 *.avi
 *.mov
 *.mkv
+*.mp4
 # Keep benchmark input sample video for live evaluations
 !input_video.mp4
+# Preserve documentation screenshots
+!docs/screenshots/*
 
 # Databases & Local Storage
 *.sqlite

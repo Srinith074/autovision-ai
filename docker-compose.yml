@@ -1,18 +1,27 @@
-version: '2.3'
+# ==============================================================================
+# AutoVision AI - Docker Compose Configuration
+# Orchestrates local containerized backend execution
+# ==============================================================================
 
 services:
-
-  vehicle_counting:
-    image: vehicle_counting
-    container_name: vehicle_counting
-    working_dir: /vehicle_counting
+  backend:
     build:
       context: .
+      dockerfile: Dockerfile
+    container_name: autovision_backend
+    ports:
+      - "8000:8000"
     environment:
-      - DISPLAY=unix$DISPLAY
-    command: python3 -u vehicle_detection_main.py
-    volumes:
-      - ./:/vehicle_counting
-      - /tmp/.X11-unix:/tmp/.X11-unix
-    runtime: nvidia
-
+      - AUTOVISION_ENV=production
+      - COMPUTE_DEVICE=cpu
+      - PORT=8000
+      - MAX_CONCURRENT_DETECTIONS=1
+      - SESSION_TTL_SECONDS=3600
+      - ALLOWED_ORIGINS=http://localhost:5173,http://localhost:5174,http://127.0.0.1:5173,http://127.0.0.1:5174
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s

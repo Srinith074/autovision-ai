@@ -1,0 +1,43 @@
+# AutoVision AI - Docker Ignore Specification
+.git/
+.gitignore
+.github/
+
+# Virtual environments & local dev
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Heavy local model weights and logs
+models/*.pt
+*.log
+
+# Frontend assets (container targets backend API)
+node_modules/
+frontend/
+
+# Local media outputs
+uploads/*
+!uploads/.gitkeep
+outputs/*
+!outputs/.gitkeep
+reports/*
+!reports/.gitkeep
+
+# OS metadata
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Environment files
+.env
+.env.*
+!.env.example
