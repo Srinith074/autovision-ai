@@ -1,8 +1,10 @@
 import json
+import os
+import sys
 import time
 import urllib.request
 
-BASE_URL = "http://127.0.0.1:8000"
+BASE_URL = os.environ.get("AUTOVISION_TEST_URL", "http://127.0.0.1:8000").rstrip("/")
 
 
 def test_flow(base_url: str = BASE_URL):
@@ -116,4 +118,5 @@ def test_flow(base_url: str = BASE_URL):
 
 
 if __name__ == "__main__":
-    assert test_flow()
+    success = test_flow()
+    sys.exit(0 if success else 1)

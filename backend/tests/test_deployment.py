@@ -8,10 +8,12 @@ Tests:
 5. Session isolation & 401/404 handling
 """
 import json
+import os
+import sys
 import urllib.error
 import urllib.request
 
-BASE_URL = "http://127.0.0.1:8000"
+BASE_URL = os.environ.get("AUTOVISION_TEST_URL", "http://127.0.0.1:8000").rstrip("/")
 
 
 def test_health(base_url: str = BASE_URL):
