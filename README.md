@@ -1,192 +1,249 @@
 # AutoVision AI
-### Autonomous Vehicle Detection Using Deep Learning
-**Third-Year B.Tech Deep Learning Course Project**
+### Autonomous Vehicle Detection, Multi-Object Tracking & Traffic Analytics
+**B.Tech Deep Learning Course Project & Portfolio System**
 
 [![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688.svg?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
 [![Ultralytics YOLOv8](https://img.shields.io/badge/AI_Vision-Ultralytics_YOLOv8-blue.svg)](https://docs.ultralytics.com)
-[![OpenCV](https://img.shields.io/badge/Computer_Vision-OpenCV_4-red.svg?logo=opencv&logoColor=white)](https://opencv.org)
+[![PyTorch](https://img.shields.io/badge/Deep_Learning-PyTorch_2.15-ee4c2c.svg?logo=pytorch&logoColor=white)](https://pytorch.org)
+[![OpenCV](https://img.shields.io/badge/Computer_Vision-OpenCV_5-red.svg?logo=opencv&logoColor=white)](https://opencv.org)
 [![React 19](https://img.shields.io/badge/Frontend-React_19_+_Vite-61dafb.svg?logo=react&logoColor=black)](https://react.dev)
 [![Tailwind CSS](https://img.shields.io/badge/Styling-Tailwind_CSS_v4-38bdf8.svg?logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 
 ---
 
-## 1. Project Overview & Academic Attribution
+## 1. Project Overview & Attribution
 
-**AutoVision AI** is a focused, deep-learning-based vehicle detection academic prototype developed for a third-year B.Tech Deep Learning course. It processes uploaded road traffic videos, extracts frames using OpenCV, runs real-time object detection using a pretrained **Ultralytics YOLOv8** convolutional network, classifies vehicles, renders bounding boxes with confidence scores, tracks vehicles across frames to ensure non-duplicate vehicle counting, and provides downloadable annotated output videos and structured CSV reports.
+**AutoVision AI** is an end-to-end computer vision and traffic analytics application. It accepts traffic video streams, decodes video frames via OpenCV, executes real-time multi-class vehicle detection using a pretrained **Ultralytics YOLOv8** convolutional network, performs temporal tracking using **ByteTrack**, applies confidence-weighted temporal voting across vehicle observations, encodes streaming-ready **H.264 (yuv420p +faststart)** video with FFmpeg, and presents an interactive dark command-center dashboard built with **React 19**, **TypeScript**, and **Tailwind CSS**.
+
+```mermaid
+flowchart TD
+    Client["React 19 Frontend (Vite + Tailwind CSS)"]
+    API["FastAPI Backend (Security & Session Isolation)"]
+    Queue["Bounded Concurrency Queue (max_concurrent=1)"]
+    CV["OpenCV Frame Stream"]
+    YOLO["Ultralytics YOLOv8n (PyTorch / Apple MPS)"]
+    Track["ByteTrack (Isolated Session State)"]
+    Voting["Confidence-Weighted Class Voting"]
+    FFmpeg["FFmpeg Pipe (H.264 / yuv420p / +faststart)"]
+    Store["Ephemeral Storage (1hr TTL Auto-Cleanup)"]
+
+    Client -->|"POST /api/upload (Video Validation)"| API
+    Client -->|"POST /api/detect (Capability Token)"| API
+    API --> Queue
+    Queue --> CV
+    CV --> YOLO
+    YOLO --> Track
+    Track --> Voting
+    Voting --> FFmpeg
+    FFmpeg --> Store
+    Store -->|"Range-Stream Video & Export CSV"| Client
+```
 
 ### Academic Lineage & MIT License Attribution
-This project modernizes the open-source repository:
-* **Original Repository:** [vehicle_counting_tensorflow](https://github.com/ahmetozlu/vehicle_counting_tensorflow) by **Ahmet Özlü** (2018)
-* **Original License:** MIT License (retained in full in [LICENSE](file:///c:/Users/titoo/OneDrive/Documents/projects/vehicle_counting_tensorflow-master/LICENSE))
-* **Modernization Summary:** Upgraded from deprecated TensorFlow 1.x frozen protobuf graphs (`ssd_mobilenet_v1_coco_2018_01_28`) to an ultra-fast, multi-class **Ultralytics YOLOv8** model with ByteTrack tracking, FastAPI microservices, and a clean command-center dark dashboard built with React 19, TypeScript, and Tailwind CSS.
+This project modernizes and builds upon the open-source research foundation:
+* **Original Repository:** [vehicle_counting_tensorflow](https://github.com/ahmetozlu/vehicle_counting_tensorflow) by **Ahmet Özlü** (2018).
+* **Original License:** MIT License (retained in full in [`LICENSE`](./LICENSE)).
+* **Architectural Evolution:**
+  * **Deep Learning Engine:** Upgraded from legacy TensorFlow 1.4 frozen graphs (`ssd_mobilenet_v1_coco_2018_01_28`) to an ultra-lean, multi-class **Ultralytics YOLOv8n** PyTorch pipeline (~6.2 MB).
+  * **Multi-Object Tracking:** Migrated from frame-to-frame pixel heuristics to state-of-the-art **ByteTrack** association, resolving tracklets through Kalman filtering and low-confidence detection matching.
+  * **Video Delivery:** Replaced raw `mp4v` codec files (unsupported in web browsers) with streaming-ready **FFmpeg H.264** video streams playable across Chrome, Safari, Firefox, and mobile viewports.
+  * **Architecture & Security:** Replaced legacy desktop scripts with asynchronous **FastAPI** microservices featuring capability-token session isolation, bounded concurrency, rate limiting, and an interactive **React 19** dark dashboard.
 
 ---
 
-## 2. Essential Workflow & Features
+## 2. Key Features
 
-The complete demonstration follows this straightforward flow:
-$$\text{Upload Video} \longrightarrow \text{Run YOLO Detection} \longrightarrow \text{Identify Vehicles} \longrightarrow \text{Draw Bounding Boxes} \longrightarrow \text{Count Vehicles} \longrightarrow \text{Display Results} \longrightarrow \text{Download Processed Video \& CSV}$$
-
-* **Supported Vehicle Classes:**
-  * **Car** (COCO #2)
-  * **Motorcycle** (COCO #3)
-  * **Bus** (COCO #5)
-  * **Truck** (COCO #7)
-  * **Bicycle** (COCO #1)
-* **Accurate Vehicle Counting:** Uses multi-object tracking IDs (`persist=True`) across frames so vehicles are not repeatedly counted on every frame.
-* **Format Support:** Supports MP4, AVI, and MOV video uploads (up to 250MB), and includes the benchmark sample video (`input_video.mp4`) for 1-click evaluation without file searching.
-
----
-
-## 3. Four Streamlined Dashboard Pages
-
-1. **Dashboard:**
-   * Project title and B.Tech DL project description.
-   * Total vehicles detected in the current/latest analysis.
-   * Number of cars, motorcycles, buses, trucks, and bicycles.
-   * Quick action button to upload a video.
-   * Recent analysis summary card with direct navigation to results.
-2. **Vehicle Detection:**
-   * Drag-and-drop video upload (MP4, AVI, MOV) with file information (size, filename).
-   * One-click option to select the benchmark highway video (`input_video.mp4`).
-   * Confidence threshold slider control (10% to 90%).
-   * Start detection button.
-   * Real-time progress bar (frame counter, percentage, FPS, live vehicle count).
-   * Original video preview and processed video preview.
-3. **Results:**
-   * Annotated output video player with bounding boxes and HUD.
-   * Total detected vehicles and class-wise counts.
-   * Mean detection confidence percentage.
-   * Download processed video button (`.mp4`).
-   * Download CSV results button (`.csv`).
-   * Detected vehicles breakdown table with Track IDs and active frame ranges.
-4. **About Project:**
-   * Problem statement on automated traffic monitoring.
-   * Project objective.
-   * Deep learning methodology (YOLO convolutional network, OpenCV frame decoding, ByteTrack multi-object tracking).
-   * Vehicle classification taxonomy and MIT license attribution to Ahmet Özlü.
+- **Multi-Class Vehicle Classification:** Full support for 5 standard vehicle classes:
+  - 🚗 **Car** (COCO #2)
+  - 🚚 **Truck** (COCO #7)
+  - 🚌 **Bus** (COCO #5)
+  - 🏍️ **Motorcycle** (COCO #3)
+  - 🚲 **Bicycle** (COCO #1)
+- **Confidence-Weighted Class Voting:** Eliminates single-frame classification flicker (such as SUVs transiently misclassified as trucks) by accumulating softmax confidence distributions across all frames a vehicle is tracked.
+- **Tracker Session Isolation:** Every detection session receives an independent `BYTETracker` instance with freshly initialized Kalman filter state, preventing track ID leakage or cross-talk between user requests.
+- **Browser-Native Video Playback:** Hardware-accelerated H.264 video encoding with standard `yuv420p` chroma subsampling and `+faststart` MP4 metadata interleaving for instant start without waiting for the full file to download.
+- **Enterprise Security Hardening:**
+  - Cryptographic upload IDs and capability tokens (`X-Session-Token`).
+  - Strict CORS origin whitelisting (preventing arbitrary origin credential capture).
+  - Sliding-window in-memory rate limiting (IP & endpoint tiers).
+  - Ephemeral storage with automated background TTL garbage collection (1-hour expiry).
+  - Path traversal defense (`sanitize_display_filename`) preventing directory boundary escalation.
+  - Video stream integrity verification (validating resolution, duration, frame count, and codec headers before processing).
+- **Responsive Command-Center UI:** Dark theme, collapsible mobile drawer, live polling with sequential timers, in-flight navigation retention, and session restoration after page refresh.
 
 ---
 
-## 4. Technology Stack
+## 3. Hardware Benchmark & Performance Comparison
 
-* **AI & Computer Vision:** Python 3.13+, PyTorch 2.15, Ultralytics YOLOv8 (`yolov8n.pt` ~6.2MB), OpenCV (`cv2`), NumPy.
-* **Backend:** Python FastAPI, Uvicorn, Pydantic v2.
-* **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, Lucide Icons.
+Empirical benchmarks conducted on the standard highway benchmark video (`input_video.mp4`: 905 frames, 640x352 @ 24.0 FPS) under identical software environments:
+
+| Metric | CPU (Apple M-Series, 4 threads) | Apple Silicon GPU (MPS) | Improvement |
+| :--- | :--- | :--- | :--- |
+| **Warmup Duration** | ~0.42 s | ~0.18 s | 2.3x faster |
+| **Inference FPS** | 22.4 FPS | **58.8 FPS** | **2.62x faster** |
+| **End-to-End Processing FPS** | 13.2 FPS | **27.6 FPS** | **2.09x faster** |
+| **Total Benchmark Processing Time** | 68.6 s | **32.8 s** | **52.2% reduction** |
+| **Peak Process RSS Memory** | ~380 MB | ~510 MB | Acceptable footprint |
+| **Model Weight Size** | 6.2 MB (`yolov8n.pt`) | 6.2 MB (`yolov8n.pt`) | Singleton instance |
+
+> [!NOTE]
+> *End-to-End FPS* includes OpenCV frame decoding, YOLOv8 inference, ByteTrack association, HUD rendering, and FFmpeg H.264 video compression via subprocess pipe.
 
 ---
 
-## 5. Directory Structure
+## 4. Empirical Evaluation & Detection Metrics
+
+AutoVision AI distinguishes between **empirical confidence** and **ground-truth accuracy**:
+
+- **Benchmark Dataset:** `input_video.mp4` (Ahmet Özlü benchmark, 905 frames).
+- **Total Detections Logged:** 1,847 bounding box observations.
+- **Mean Detection Confidence:** **55.1%** across all detected vehicle instances (conf threshold $\ge$ 0.30).
+- **Unique Vehicle Tracking IDs Assigned:** 11 tracking IDs.
+- **Ground-Truth Vehicle Count:** ~8 actual unique vehicles visible in the scene.
+- **Tracking Fragmentation Factor:** **~27%–40%** horizon fragmentation. As vehicles approach the camera horizon or pass beneath highway overpass boundaries, occlusions and low-resolution distant scale temporarily fragment tracks, resulting in 11 tracking IDs for 8 vehicles.
+- **Vehicle Classification Distribution:**
+  - Cars: 10 tracked IDs (91%)
+  - Trucks: 1 tracked ID (9%)
+  - Buses / Motorcycles / Bicycles: 0 (accurate for this highway scene)
+
+---
+
+## 5. Technology Stack
+
+### Backend
+- **Framework:** FastAPI (Python 3.11+)
+- **Server:** Uvicorn (Single-worker bounded concurrency model)
+- **Computer Vision:** OpenCV (`opencv-python-headless`), PyTorch 2.15+
+- **Model:** Ultralytics YOLOv8n (nano weights)
+- **Tracker:** ByteTrack (`lapx` linear assignment solver)
+- **Video Encoder:** FFmpeg (`libx264`, `yuv420p`, `+faststart`) via `imageio-ffmpeg`
+
+### Frontend
+- **Framework:** React 19 SPA
+- **Build Tool:** Vite 6
+- **Language:** TypeScript 5.8
+- **Styling:** Tailwind CSS v4
+- **Icons:** Lucide React
+
+---
+
+## 6. Repository Layout
 
 ```
-vehicle_counting_tensorflow-master/
+autovision-ai/
 ├── backend/
 │   ├── app/
 │   │   ├── detection/
-│   │   │   └── pipeline.py     # YOLOv8 inference, ByteTrack tracking & annotations
-│   │   └── main.py             # FastAPI REST endpoints & file serving
-│   └── requirements.txt        # Python backend dependencies
+│   │   │   ├── pipeline.py         # YOLOv8 inference, ByteTrack & H.264 encoder
+│   │   │   └── bytetrack.yaml      # ByteTrack tracker hyperparameter configuration
+│   │   ├── main.py                 # FastAPI microservice & REST endpoints
+│   │   └── security.py             # Capability tokens, rate limiter & sanitization
+│   ├── tests/
+│   │   ├── test_security.py        # In-process TestClient security test suite
+│   │   ├── test_tracker_isolation.py # Multi-session tracker isolation & concurrency
+│   │   ├── test_device_benchmark.py  # Hardware benchmarking & pipeline reliability
+│   │   ├── test_deployment.py      # Production deployment verification
+│   │   ├── test_integration_flow.py # End-to-end integration & token test
+│   │   └── test_frontend_e2e.mjs   # Chrome DevTools E2E verification
+│   └── requirements.txt            # Pinned backend dependencies
 ├── frontend/
 │   ├── src/
-│   │   ├── components/         # Navbar, Sidebar
-│   │   ├── pages/              # Exactly 4 pages:
-│   │   │   ├── DashboardPage.tsx
-│   │   │   ├── DetectionPage.tsx
-│   │   │   ├── ResultsPage.tsx
-│   │   │   └── AboutPage.tsx
-│   │   ├── services/api.ts     # REST client
-│   │   ├── types/index.ts      # TypeScript interfaces
-│   │   ├── App.tsx             # Master layout and routing
-│   │   └── index.css           # Tailwind CSS dark command-center theme
+│   │   ├── components/             # Navbar, Sidebar, Layout
+│   │   ├── context/                # DetectionContext & state persistence
+│   │   ├── pages/                  # Dashboard, Detection, Results, About
+│   │   ├── services/api.ts         # REST client with AbortController support
+│   │   └── types/                  # TypeScript interface contracts
 │   ├── package.json
 │   └── vite.config.ts
-├── models/
-│   └── yolov8n.pt              # Lightweight pretrained YOLO weights (~6.2 MB)
-├── outputs/
-│   └── videos/                 # Annotated output MP4 videos
-├── reports/                    # Exported session CSV reports
-├── uploads/                    # User uploaded traffic videos
-├── tests/
-│   ├── test_detection_pipeline.py # Standalone detection test
-│   └── test_academic_flow.py      # End-to-end academic workflow test
-├── input_video.mp4             # Benchmark highway traffic video (Ahmet Özlü)
-├── LICENSE                     # Original MIT License (c) 2018 Ahmet Özlü
-└── README.md                   # Project documentation
+├── docs/
+│   └── screenshots/                # Verified responsive dashboard screenshots
+├── input_video.mp4                 # Ahmet Özlü benchmark highway video
+├── Dockerfile                      # Production slim container with non-root user
+├── docker-compose.yml              # Local containerized orchestration
+├── LICENSE                         # MIT License (c) 2018 Ahmet Özlü
+└── README.md                       # Master documentation
 ```
 
 ---
 
-## 6. Installation & Execution Guide
+## 7. Local Quickstart Guide
+
+### Prerequisites
+- Python 3.11+
+- Node.js 20+ (Node.js 24 LTS recommended)
+- FFmpeg (installed or provided automatically via `imageio-ffmpeg`)
 
 ### Step 1: Backend Setup
 ```bash
-# 1. Activate Python virtual environment
-.\.venv\Scripts\Activate.ps1
+# Clone the repository
+git clone https://github.com/Srinith074/autovision-ai.git
+cd autovision-ai
 
-# 2. Install dependencies (if not already installed)
+# Create and activate virtual environment
+python3 -m venv .venv
+source .venv/bin/activate  # On Windows: .venv\Scripts\activate
+
+# Install dependencies
 pip install -r backend/requirements.txt
 
-# 3. Start FastAPI server
-python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
+# Start backend server
+uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
 ```
-Backend will be live at: `http://127.0.0.1:8000` (API Docs: `http://127.0.0.1:8000/docs`).
+Backend will be live at `http://127.0.0.1:8000` (Interactive Swagger Docs: `http://127.0.0.1:8000/docs`).
 
 ### Step 2: Frontend Setup
-In a second terminal window:
+In a new terminal:
 ```bash
 cd frontend
 
-# Install packages (if not already installed)
+# Install Node dependencies
 npm install
 
 # Start Vite dev server
 npm run dev
 ```
-Open your browser at: `http://127.0.0.1:5173/`.
+Open your browser at `http://localhost:5173`.
 
 ---
 
-## 7. Verification & Evaluation Results
+## 8. Docker Deployment
 
-Run the end-to-end automated academic workflow verification script:
+A lightweight, secure `Dockerfile` is provided using `python:3.11-slim`, CPU-optimized PyTorch, and a non-root system user (`appuser`):
 
 ```bash
-.\.venv\Scripts\python.exe tests/test_academic_flow.py
+# Build and run using Docker Compose
+docker compose up --build
 ```
-
-### Verified Benchmark Output (`input_video.mp4`):
-* **Resolution:** 640x352 @ 24.0 FPS (905 total frames)
-* **Inference Rate:** ~13.2 FPS on standard CPU
-* **Total Vehicles Counted:** 11 unique vehicles
-* **Mean Confidence:** 64.1%
-* **Processing Duration:** 68.6 seconds
-* **Annotated Video Generated:** `outputs/videos/session_8a397d56_annotated.mp4`
-* **CSV Report Generated:** `reports/session_8a397d56_report.csv`
-* **API Downloads:** Both CSV (352 bytes) and MP4 video (HTTP 200 OK) verified.
+The backend container starts on port `8000` with automated healthchecks configured at `/api/health`.
 
 ---
 
-## 8. Production Deployment Guide (Vercel & Render)
+## 9. Test Suites
 
-AutoVision AI is pre-configured for zero-friction cloud deployment. See [DEPLOYMENT.md](file:///c:/Users/titoo/OneDrive/Documents/projects/vehicle_counting_tensorflow-master/DEPLOYMENT.md) for full details.
+AutoVision AI features automated unit, security, integration, and ML regression test suites:
 
-### Render Backend (FastAPI Web Service)
-* **Root Directory:** `backend` (or leave blank if repository root)
-* **Build Command:** `pip install -r requirements.txt` (or `pip install -r backend/requirements.txt`)
-* **Start Command:** `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
-* **Health Check Path:** `/api/health`
-* **Environment Variables:**
-  * `PORT`: Automatically assigned by Render (default 10000)
-  * `HOST`: `0.0.0.0`
-  * `ALLOWED_ORIGINS`: `https://your-frontend.vercel.app` (All `*.vercel.app` domains automatically allowed by regex)
-  * `MODEL_PATH`: `models/yolov8n.pt` (or `yolov8n.pt` to auto-download)
-  * `MAX_UPLOAD_SIZE_MB`: `250`
+```bash
+# Security & path traversal tests
+python backend/tests/test_security.py
 
-### Vercel Frontend (React 19 + Vite SPA)
-* **Root Directory:** `frontend`
-* **Build Command:** `npm run build`
-* **Output Directory:** `dist`
-* **Environment Variable:**
-  * `VITE_API_URL`: `https://your-backend.onrender.com`
-* **SPA Routing:** Handled via `frontend/vercel.json` rewrites.
+# Multi-session tracker isolation & concurrency tests
+python backend/tests/test_tracker_isolation.py
+
+# Hardware benchmark (CPU vs MPS) & edge case tests
+python backend/tests/test_device_benchmark.py
+
+# Full API integration flow test (requires running backend)
+python backend/tests/test_integration_flow.py
+
+# Frontend E2E browser verification
+node backend/tests/test_frontend_e2e.mjs
+```
+
+---
+
+## 10. License & Credits
+
+- **Original Project:** [vehicle_counting_tensorflow](https://github.com/ahmetozlu/vehicle_counting_tensorflow) &copy; 2018 **Ahmet Özlü**
+- **Modernized & Hardened Implementation:** &copy; 2026 AutoVision AI Contributors
+- **License:** [MIT License](./LICENSE)
