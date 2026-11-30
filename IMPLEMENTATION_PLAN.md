@@ -60,15 +60,18 @@ All Phase 4 requirements implemented and validated via `backend/tests/test_front
 
 ---
 
-## Phase 5 — Repository Cleanup (Priority: P2 — Requires Explicit Deletion Approval)
+## Phase 5 — Repository Cleanup (Status: COMPLETED & VERIFIED)
 
-1. After explicit confirmation, remove unused duplicate "v2" backend modules (`api/`, `core/`, `database/`, `schemas/`, `services/`, `tracking/`, `analytics/`, `yolo_detector.py`, `test_run_session.py`), hardcoded `test_remote_*.py`, and legacy TF 1.x files (`vehicle_detection_main.py`, `ssd_mobilenet_v1_coco_2018_01_28/`, `utils/`, `data/`, `protos/`, `detected_vehicles/`, `traffic_measurement.csv`).
-2. Preserve `LICENSE` (MIT Copyright (c) 2018 Ozlu) and Ahmet Özlü attribution in `README.md` and `AboutPage.tsx`.
-3. Consolidate `requirements.txt` and `backend/requirements.txt` into pinned dependencies (using `opencv-python-headless` only for backend), modernize `Dockerfile` + `docker-compose.yml` (Python 3.11 + `ffmpeg`), and refine `.gitignore` / `.env.example`.
+All Phase 5 requirements implemented and verified on the `improvement/v2` branch and documented in [REPOSITORY_CLEANUP.md](./REPOSITORY_CLEANUP.md):
+1. **Safety Recovery Checkpoint:** Created Git checkpoint commit `b74b012` and local backup branch `backup/pre-phase5` before deleting any files.
+2. **Remove Verified Unused Components:** Deleted 133 unused files (TF 1.4 checkpoints in `ssd_mobilenet_v1_coco_2018_01_28/`, `utils/`, `vehicle_detection_main.py`, obsolete test scripts, and dead duplicate "v2" subsystems). Reclaimed 36.78 MB (83.6% reduction in tracked size: 43.99 MB $\rightarrow$ 7.21 MB across 74 files).
+3. **Preserve Lineage & Licensing:** Retained `LICENSE` (MIT Copyright (c) 2018 Ahmet Özlü), `input_video.mp4` benchmark sample, and updated full attribution in `README.md` and `AboutPage.tsx`.
+4. **Modernize Test Suites:** Replaced hardcoded remote URLs with configurable `AUTOVISION_TEST_URL` defaulting to localhost; added `test_integration_flow.py` with capability token testing; removed obsolete unauthenticated `test_remote_upload.py`.
+5. **Consolidate Dependencies & Docker:** Pinned `backend/requirements.txt` and root `requirements.txt` (`opencv-python-headless`, `httpx`); verified clean install in isolated Python 3.11 virtual environment; updated `Dockerfile` to `python:3.11-slim` with non-root user `appuser` and healthchecks; modernized `docker-compose.yml`; created `.dockerignore`; updated `.gitignore`.
 
 ---
 
-## Phase 6 — Automated Testing Suite (Priority: P1)
+## Phase 6 — Automated Testing Suite & Verification (Priority: P1 — Ready for Approval)
 
 Implement and run automated `pytest` + frontend build/lint + localhost E2E tests covering health, upload validation (valid, corrupt, empty, oversized, traversal), session token isolation (`401`/`403`), `video_path` rejection, bounded concurrency without Track ID leakage, ByteTrack + multi-class voting, CSV/API parity, H.264 video streamability, TTL cleanup, and React production build.
 

@@ -156,3 +156,19 @@ All Phase 4 frontend objectives were implemented and validated via `backend/test
 - **In-Browser Video Playback:** Authenticated inline streaming with `referrerpolicy="no-referrer"`; verified in Chrome CDP (`readyState: 4`, active playback).
 - **Responsive Drawer:** Tested at 375px, 390px, 768px, 1024px, 1440px with **zero horizontal page overflow**.
 - **Code Quality:** Resolved all 14 `oxlint` warnings (0 warnings, 0 errors); production build passing in 172ms; captured 9 desktop & mobile screenshots in `docs/screenshots/`.
+
+---
+
+## 9. Phase 5 Repository Cleanup Verification (PASSED)
+
+All Phase 5 repository cleanup and hygiene objectives were implemented and verified on the `improvement/v2` branch:
+- **Recovery Checkpoint:** Created Git checkpoint commit `b74b012` and local backup branch `backup/pre-phase5`.
+- **Legacy Removal:** Deleted 133 unused files (TF 1.4 checkpoints in `ssd_mobilenet_v1_coco_2018_01_28/`, `utils/`, `vehicle_detection_main.py`, and duplicate "v2" subsystems).
+- **Tracked Size Reduction:** Shrank tracked repository size from **43.99 MB (207 files)** down to **7.21 MB (74 files)** — an **83.6% (36.78 MB) reduction**.
+- **Test Modernization:** Replaced hardcoded production URLs with configurable `AUTOVISION_TEST_URL` defaulting to localhost; added `test_integration_flow.py`; removed obsolete `test_remote_upload.py`.
+- **Dependency Consolidation:** Unified and pinned `backend/requirements.txt` and root `requirements.txt`; verified zero-conflict install in clean virtual environment.
+- **Modernized Containerization:** Replaced outdated TF 1.4 Dockerfile with `python:3.11-slim`, non-root user `appuser`, FFmpeg H.264 support, and modern Compose configuration.
+- **Git Hygiene:** Created `.dockerignore`; updated `.gitignore` to strictly exclude `*.mp4` (while preserving `!input_video.mp4`) and preserve `docs/screenshots/`.
+- **Documentation:** Modernized root `README.md` with Mermaid architecture diagram, hardware benchmarks, and quickstart instructions. Documented full cleanup details in [REPOSITORY_CLEANUP.md](./REPOSITORY_CLEANUP.md).
+- **Secret Scan:** Verified 0 secrets or sensitive tokens across Git history.
+
