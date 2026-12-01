@@ -243,4 +243,6 @@ node backend/tests/test_frontend_e2e.mjs
 
 - **Original Project:** [vehicle_counting_tensorflow](https://github.com/ahmetozlu/vehicle_counting_tensorflow) &copy; 2018 **Ahmet Özlü**
 - **Modernized & Hardened Implementation:** &copy; 2026 AutoVision AI Contributors
-- **License:** [MIT License](./LICENSE)
+- **Application License:** [MIT License](./LICENSE)
+- **YOLOv8 Dependency Notice:** Uses `ultralytics` (`yolov8n.pt`), which is licensed under **AGPL-3.0** by default. Open-source public portfolio deployment is compliant under AGPL-3.0 with full source code disclosure; commercial closed-source redistribution requires an Ultralytics Enterprise License.
+- **Deployment Guide:** See [`DEPLOYMENT.md`](./DEPLOYMENT.md) and [`DEPLOYMENT_REPORT.md`](./DEPLOYMENT_REPORT.md) for the verified **Vercel + Hugging Face Docker Spaces (`$0/month`)** setup.

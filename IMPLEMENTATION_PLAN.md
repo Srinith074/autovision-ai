@@ -83,6 +83,11 @@ All Phase 6 requirements implemented and verified on the `improvement/v2` branch
 
 ---
 
-## Phase 7 — Deployment Preparation (Priority: P2 — Ready for Approval)
+## Phase 7 — Production Deployment Preparation (Status: COMPLETED & VERIFIED — Awaiting Publish Approval)
 
-Evaluate Render Free Tier (512 MB RAM vs ~415 MB measured RSS) vs Render Starter / Hugging Face Spaces, optimize memory (`MAX_CONCURRENT_JOBS=1`, `gc.collect()`, optional frame resize cap, CPU PyTorch wheel), fix `render.yaml` (`rootDir` at repo root so `input_video.mp4` resolves), review Ultralytics AGPL-3.0 + sample video rights, and finalize `README.md`, `DEPLOYMENT.md`, and a deployment checklist.
+All Phase 7 preparation requirements implemented and documented in [DEPLOYMENT_REPORT.md](./DEPLOYMENT_REPORT.md) and [DEPLOYMENT.md](./DEPLOYMENT.md):
+1. **GitHub Actions & Linux Container Validation:** Added `docker-validation` job to `.github/workflows/ci.yml` and verified [Run #46588268777](https://github.com/Srinith074/autovision-ai/actions/runs/46588268777) (`success` across all 3 jobs on `ubuntu-latest`).
+2. **Hosting Comparison & Recommendation:** Verified Hugging Face Docker Spaces `cpu-basic` (16 GB RAM, 2 vCPU, `$0/mo`) + Vercel Hobby (`$0/mo`) as the optimal free architecture, ruling out 512 MB free tiers due to 639.50 MB CPU peak RSS.
+3. **Container & Security Hardening:** Pre-cached `yolov8n.pt` in `Dockerfile`, defaulted `TRUST_PROXY_HEADERS=true`, added `Referrer-Policy: no-referrer` to `frontend/vercel.json`, created `backend/.env.example`, and updated `render.yaml`.
+4. **Licensing & Asset Audit:** Documented MIT (`LICENSE`), Ultralytics AGPL-3.0 open-source compliance, and `input_video.mp4` provenance in `README.md` and `DEPLOYMENT_REPORT.md`.
+5. **Ready for Deployment:** Smoke test checklist and exact deployment steps documented; no public deployments or `main` merges performed.

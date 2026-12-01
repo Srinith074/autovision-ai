@@ -186,3 +186,14 @@ All Phase 6 automated testing, benchmarking, dependency audit, and CI workflow o
 - **CI Workflow:** Created `.github/workflows/ci.yml` (Python 3.11 CPU backend tests + Node 24 frontend lint/build/audit). Not yet executed on GitHub Actions.
 - **Frontend E2E:** `test_frontend_e2e.mjs` passed all 7 Chrome CDP stages; `oxlint` 0 warnings/0 errors; `tsc -b && vite build` passed.
 
+---
+
+## 11. Phase 7 Production Deployment Preparation (PASSED — Awaiting Publish Approval)
+
+All Phase 7 deployment preparation, Linux container validation, hosting comparison, and licensing checks were completed on `improvement/v2` and documented in [DEPLOYMENT_REPORT.md](./DEPLOYMENT_REPORT.md) and [DEPLOYMENT.md](./DEPLOYMENT.md):
+- **GitHub Actions CI & Linux Container Validation:** Run [#46588268777](https://github.com/Srinith074/autovision-ai/actions/runs/46588268777) passed all 3 jobs (`backend-tests`, `frontend-checks`, and `docker-validation` on `ubuntu-latest`), confirming non-root `appuser`, CPU PyTorch, FFmpeg H.264, CORS, `401` rejection, 905-frame detection, Range streaming, and CSV export inside Docker.
+- **Hosting Recommendation:** **Vercel Hobby (`$0/mo`)** frontend + **Hugging Face Docker Spaces `cpu-basic` (2 vCPU, 16 GB RAM, `$0/mo`)** backend (Render/Railway free 512 MB tiers are insufficient for the measured 639.50 MB CPU peak RSS).
+- **Production Configuration:** Pre-cached `yolov8n.pt` in `Dockerfile`, enabled `TRUST_PROXY_HEADERS=true` default, added `Referrer-Policy: no-referrer` in `frontend/vercel.json`, added `backend/.env.example`, and updated `render.yaml`.
+- **Licensing Audit:** MIT (`LICENSE`, &copy; 2018 Ahmet Özlü) preserved; Ultralytics YOLOv8 AGPL-3.0 open-source obligations documented; `input_video.mp4` academic/portfolio provenance noted.
+- **No Public Deployment Triggered:** `main` remains untouched and no public services were provisioned pending user approval.
+

@@ -90,18 +90,17 @@ Executed via `backend/tests/run_controlled_benchmark.py` (3 measured runs of 300
 
 ---
 
-## 5. Continuous Integration Workflow
+## 5. Continuous Integration & Linux Container Validation
 
-Created [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) configured for `push` and `pull_request` on `main` and `improvement/v2`:
-- **`backend-tests` job:** Sets up Python 3.11, installs FFmpeg, installs CPU PyTorch wheels + `backend/requirements.txt`, validates `pip check`, and runs `pytest --cov=backend/app`.
-- **`frontend-checks` job:** Sets up Node.js 24 LTS, runs `npm ci`, `npm run lint`, `npm run build`, and `npm audit --audit-level=high`.
-- *Note:* Heavy hardware benchmarks and Chrome CDP browser E2E suites are intentionally excluded from automated CI triggers to keep runs fast and deterministic. The workflow is saved locally and has **not** been pushed or executed on GitHub Actions yet.
+Configured [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) for `push` and `pull_request` on `main` and `improvement/v2` — **Verified Passing ([Run #46588268777](https://github.com/Srinith074/autovision-ai/actions/runs/46588268777))**:
+- **`backend-tests` job (`success`, 68.0s pytest):** Python 3.11, FFmpeg, CPU PyTorch wheels + `backend/requirements.txt`, `pip check`, and `pytest --cov=backend/app --cov-report=term-missing --cov-branch`.
+- **`frontend-checks` job (`success`):** Node.js 24 LTS, `npm ci`, `npm run lint`, `npm run build`, and `npm audit --audit-level=high`.
+- **`docker-validation` job (`success`):** Builds `Dockerfile` on `ubuntu-latest` (129.0s), verifies non-root `appuser` + CPU PyTorch + FFmpeg (13.0s), boots container, and runs health/CORS/401/905-frame detection/H.264 Range/CSV smoke tests + graceful shutdown (57.0s).
 
 ---
 
 ## 6. Known Limitations & Remaining Deployment Blockers
 
-1. **Docker Build Not Executed Locally:** Docker daemon is not installed in the local macOS environment (`docker not found`), so the updated `Dockerfile` and `docker-compose.yml` have not been built or runtime-tested in a container yet.
-2. **Memory Footprint vs Free Cloud Tiers:** Measured peak RSS on CPU is **~639.5 MB** (and ~816 MB on MPS) when loading PyTorch + YOLOv8n + OpenCV. This exceeds Render's 512 MB Free Tier RAM limit and will trigger Out-Of-Memory (OOM) kills on 512 MB instances unless deployed on a $\ge$ 1 GB–2 GB RAM tier (e.g., Render Starter/Standard, Railway, or Hugging Face Spaces 16 GB Free Tier).
-3. **In-Memory Session Store:** Sessions and rate limiter counters are stored in-memory within a single Uvicorn worker (`--workers 1`). Horizontal scaling across multiple workers would require external Redis state.
-4. **Preliminary Ground-Truth Scope:** Manual ground-truth verification covers a 120-frame highway clip containing only `Car` instances (10 physical cars $\rightarrow$ 14 predicted tracks due to 40% horizon fragmentation). Multi-class ground-truth validation across `Truck`, `Bus`, `Motorcycle`, and `Bicycle` remains preliminary.
+1. **Memory Footprint vs 512 MB Cloud Tiers:** Measured peak RSS on CPU is **639.50 MB** (and 816.44 MB on MPS). This exceeds 512 MB tiers (Render Free/Starter, Railway Free), making **Hugging Face Docker Spaces (`cpu-basic`, 16 GB RAM, `$0/month`)** the verified free backend target.
+2. **In-Memory Session Store:** Sessions and rate limiter counters are stored in-memory within a single Uvicorn worker (`--workers 1`). Horizontal scaling across multiple workers would require external Redis state.
+3. **Preliminary Ground-Truth Scope:** Manual ground-truth verification covers a 120-frame highway clip containing only `Car` instances (10 physical cars $\rightarrow$ 14 predicted tracks due to 40% horizon fragmentation). Multi-class ground-truth validation across `Truck`, `Bus`, `Motorcycle`, and `Bicycle` remains preliminary.
