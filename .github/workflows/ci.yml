@@ -105,10 +105,12 @@ jobs:
           docker run --rm autovision-backend:ci python -c "import torch, cv2, ultralytics, imageio_ffmpeg; assert not torch.cuda.is_available(); exe = imageio_ffmpeg.get_ffmpeg_exe(); print('Torch:', torch.__version__, 'FFmpeg:', exe)"
           docker run --rm autovision-backend:ci python -c "import subprocess, imageio_ffmpeg; out = subprocess.check_output([imageio_ffmpeg.get_ffmpeg_exe(), '-version']).decode(); print(out.splitlines()[0])"
 
-      - name: Start container and run smoke tests + memory measurement
+      - name: Start container (strict 512 MiB limit) and run smoke tests + memory measurement
         run: |
           START_TS=$(date +%s)
           docker run -d --name autovision_ci \
+            --memory=512m \
+            --memory-swap=512m \
             -p 8000:8000 \
             -e AUTOVISION_ENV=production \
             -e ALLOWED_ORIGINS=https://example.vercel.app \
@@ -276,7 +278,12 @@ jobs:
                   sf.write(f"- **Smoke Tests:** CORS, 401 Auth, H.264 Range Stream, CSV ({csv_len} bytes) PASSED\n")
           PYEOF
 
-          echo "=== Container Memory During/After Processing ==="
+          echo "=== Container OOM & Final Memory Check ==="
+          OOM_KILLED=$(docker inspect -f '{{.State.OOMKilled}}' autovision_ci)
+          echo "OOMKilled: $OOM_KILLED"
+          echo "- **512 MiB Limit OOMKilled:** $OOM_KILLED" >> "$GITHUB_STEP_SUMMARY"
+          test "$OOM_KILLED" = "false"
+
           MEM_PEAK=$(docker stats --no-stream autovision_ci --format "{{.MemUsage}} ({{.MemPerc}})")
           echo "Post-inference memory: $MEM_PEAK"
           echo "::notice title=Container Post-Inference Memory::$MEM_PEAK"
