@@ -21,7 +21,7 @@ def test_flow(base_url: str = BASE_URL):
     health = json.loads(urllib.request.urlopen(f"{base_url}/api/health").read().decode())
     print(f"      Status: {health['status']} | Model: {health['model_loaded']} | Device: {health['compute_device']}")
 
-    # 2. Sample Video Check
+    # 2. Sample Video Check``
     print("[2/6] Checking Benchmark Video...")
     sample = json.loads(urllib.request.urlopen(f"{base_url}/api/sample-video").read().decode())
     print(f"      Filename: {sample['filename']} | Size: {sample['size_mb']} MB")
