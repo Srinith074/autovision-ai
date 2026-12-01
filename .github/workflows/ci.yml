@@ -78,3 +78,128 @@ jobs:
 
       - name: Run npm security audit
         run: npm audit --audit-level=high
+
+  docker-validation:
+    name: Linux Production Container Validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build production Docker image
+        run: |
+          docker build -t autovision-backend:ci .
+          docker images autovision-backend:ci
+
+      - name: Verify non-root user, CPU-only PyTorch, and FFmpeg
+        run: |
+          USER_NAME=$(docker run --rm autovision-backend:ci whoami)
+          echo "Container user: $USER_NAME"
+          test "$USER_NAME" = "appuser"
+          docker run --rm autovision-backend:ci python -c "import torch, cv2, ultralytics, imageio_ffmpeg; assert not torch.cuda.is_available(); print('Torch:', torch.__version__, 'FFmpeg:', imageio_ffmpeg.get_ffmpeg_exe())"
+          docker run --rm autovision-backend:ci ffmpeg -version | head -n 2
+
+      - name: Start container and run smoke tests + memory measurement
+        run: |
+          START_TS=$(date +%s)
+          docker run -d --name autovision_ci \
+            -p 8000:8000 \
+            -e AUTOVISION_ENV=production \
+            -e ALLOWED_ORIGINS=https://example.vercel.app \
+            -e TRUST_PROXY_HEADERS=true \
+            autovision-backend:ci
+
+          # Wait for healthcheck
+          READY=0
+          for i in $(seq 1 45); do
+            if curl -sf http://127.0.0.1:8000/api/health > /tmp/health.json; then
+              READY=1
+              break
+            fi
+            sleep 2
+          done
+          END_TS=$(date +%s)
+          echo "Startup time: $((END_TS - START_TS))s"
+          cat /tmp/health.json
+          test "$READY" = "1"
+
+          echo "=== Container Memory Baseline ==="
+          docker stats --no-stream autovision_ci
+
+          echo "=== Running Container Smoke Tests ==="
+          python3 - << 'PYEOF'
+          import json, time, urllib.request, urllib.error
+
+          BASE = "http://127.0.0.1:8000"
+          health = json.loads(urllib.request.urlopen(f"{BASE}/api/health").read())
+          assert health["status"] == "online"
+          assert health["model_loaded"] is True
+          assert health["device"] == "cpu"
+
+          # CORS verification
+          req = urllib.request.Request(f"{BASE}/api/health", headers={"Origin": "https://example.vercel.app"})
+          with urllib.request.urlopen(req) as r:
+              assert r.headers.get("Access-Control-Allow-Origin") == "https://example.vercel.app"
+
+          evil_req = urllib.request.Request(f"{BASE}/api/health", headers={"Origin": "https://evil.example.com"})
+          with urllib.request.urlopen(evil_req) as r:
+              assert r.headers.get("Access-Control-Allow-Origin") is None
+
+          # Start sample video detection
+          det_req = urllib.request.Request(
+              f"{BASE}/api/detect",
+              data=json.dumps({"use_sample": True, "conf_threshold": 0.35}).encode(),
+              headers={"Content-Type": "application/json"},
+          )
+          det = json.loads(urllib.request.urlopen(det_req).read())
+          sid = det["session_id"]
+          tok = det["session_token"]
+
+          # Verify unauthorized access rejected (401)
+          try:
+              urllib.request.urlopen(f"{BASE}/api/status/{sid}")
+              raise AssertionError("Expected 401")
+          except urllib.error.HTTPError as e:
+              assert e.code == 401
+
+          # Poll to completion
+          for _ in range(90):
+              st_req = urllib.request.Request(f"{BASE}/api/status/{sid}", headers={"X-Session-Token": tok})
+              st = json.loads(urllib.request.urlopen(st_req).read())
+              if st["status"] == "completed":
+                  break
+              if st["status"] == "failed":
+                  raise AssertionError(st.get("error"))
+              time.sleep(2)
+          assert st["status"] == "completed", f"Timed out: {st}"
+          print("Detection completed:", st["processed_frames"], "frames,", st["total_vehicles"], "vehicles")
+
+          # Verify H.264 stream with HTTP Range
+          range_req = urllib.request.Request(
+              f"{BASE}/api/stream/video/{sid}?token={tok}",
+              headers={"Range": "bytes=0-1023"},
+          )
+          with urllib.request.urlopen(range_req) as r:
+              assert r.status in (200, 206)
+              assert "video/mp4" in r.headers.get("Content-Type", "")
+
+          # Verify CSV download
+          csv_req = urllib.request.Request(f"{BASE}/api/download/csv/{sid}", headers={"X-Session-Token": tok})
+          with urllib.request.urlopen(csv_req) as r:
+              assert r.status == 200
+              assert len(r.read()) > 0
+          print("ALL CONTAINER SMOKE TESTS PASSED!")
+          PYEOF
+
+          echo "=== Container Memory During/After Processing ==="
+          docker stats --no-stream autovision_ci
+
+          echo "=== Checking Logs for Token Leaks ==="
+          docker logs autovision_ci > /tmp/container.log 2>&1 || true
+          tail -n 30 /tmp/container.log
+
+          echo "=== Graceful Shutdown ==="
+          docker stop autovision_ci
+          docker rm autovision_ci

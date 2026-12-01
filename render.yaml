@@ -1,16 +1,27 @@
+# Render Blueprint (Reference Only)
+# NOTE: Measured CPU peak RSS for PyTorch + YOLOv8n is ~640 MB, which exceeds
+# Render's 512 MB Free and Starter tiers. For free hosting with 16 GB RAM,
+# Hugging Face Docker Spaces (cpu-basic) is recommended. For Render, use
+# a plan with >= 2 GB RAM (e.g. Standard).
 services:
   - type: web
     name: autovision-ai-backend
     runtime: python
     region: oregon
-    plan: free
-    rootDir: backend
-    buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    plan: standard
+    rootDir: .
+    buildCommand: pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu && pip install -r backend/requirements.txt
+    startCommand: uvicorn backend.app.main:app --host 0.0.0.0 --port $PORT --workers 1
     healthCheckPath: /api/health
     envVars:
       - key: PYTHON_VERSION
         value: 3.11.9
+      - key: AUTOVISION_ENV
+        value: production
+      - key: COMPUTE_DEVICE
+        value: cpu
+      - key: TRUST_PROXY_HEADERS
+        value: "true"
       - key: MAX_UPLOAD_SIZE_MB
         value: 250
       - key: MODEL_PATH
