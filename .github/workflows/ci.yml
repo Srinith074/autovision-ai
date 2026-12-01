@@ -18,10 +18,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.11"
           cache: "pip"
@@ -58,10 +58,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Node.js 24 LTS
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: "24"
           cache: "npm"
@@ -86,12 +86,16 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Build production Docker image
         run: |
           docker build -t autovision-backend:ci .
-          docker images autovision-backend:ci
+          IMG_SIZE=$(docker images autovision-backend:ci --format "{{.Size}}")
+          echo "Docker image size: $IMG_SIZE"
+          echo "::notice title=Docker Image Size::$IMG_SIZE"
+          echo "### Linux Container Metrics" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Image Size:** $IMG_SIZE" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify non-root user, CPU-only PyTorch, and FFmpeg
         run: |
@@ -121,12 +125,18 @@ jobs:
             sleep 2
           done
           END_TS=$(date +%s)
-          echo "Startup time: $((END_TS - START_TS))s"
+          STARTUP_SEC=$((END_TS - START_TS))
+          echo "Startup time: ${STARTUP_SEC}s"
+          echo "::notice title=Container Startup Time::${STARTUP_SEC}s"
+          echo "- **Startup Time:** ${STARTUP_SEC}s" >> "$GITHUB_STEP_SUMMARY"
           cat /tmp/health.json
           test "$READY" = "1"
 
           echo "=== Container Memory Baseline ==="
-          docker stats --no-stream autovision_ci
+          MEM_BASE=$(docker stats --no-stream autovision_ci --format "{{.MemUsage}} ({{.MemPerc}})")
+          echo "Baseline memory: $MEM_BASE"
+          echo "::notice title=Container Baseline Memory::$MEM_BASE"
+          echo "- **Baseline Memory:** $MEM_BASE" >> "$GITHUB_STEP_SUMMARY"
 
           echo "=== Running Container Smoke Tests ==="
           python3 - << 'PYEOF'
@@ -174,7 +184,7 @@ jobs:
                   raise AssertionError(st.get("error"))
               time.sleep(2)
           assert st["status"] == "completed", f"Timed out: {st}"
-          print("Detection completed:", st["processed_frames"], "frames,", st["total_vehicles"], "vehicles")
+          print(f"::notice title=CPU Container Performance::{st['processed_frames']} frames in {st['duration_seconds']}s ({st['current_fps']} FPS), {st['total_vehicles']} vehicles, encoder={st.get('encoder_backend', 'h264')}")
 
           # Verify H.264 stream with HTTP Range
           range_req = urllib.request.Request(
@@ -184,17 +194,22 @@ jobs:
           with urllib.request.urlopen(range_req) as r:
               assert r.status in (200, 206)
               assert "video/mp4" in r.headers.get("Content-Type", "")
+              print(f"::notice title=H.264 Range Stream::HTTP {r.status}, Content-Type={r.headers.get('Content-Type')}")
 
           # Verify CSV download
           csv_req = urllib.request.Request(f"{BASE}/api/download/csv/{sid}", headers={"X-Session-Token": tok})
           with urllib.request.urlopen(csv_req) as r:
               assert r.status == 200
-              assert len(r.read()) > 0
-          print("ALL CONTAINER SMOKE TESTS PASSED!")
+              csv_len = len(r.read())
+              assert csv_len > 0
+              print(f"::notice title=Smoke Tests::All container smoke tests passed (CSV={csv_len} bytes)")
           PYEOF
 
           echo "=== Container Memory During/After Processing ==="
-          docker stats --no-stream autovision_ci
+          MEM_PEAK=$(docker stats --no-stream autovision_ci --format "{{.MemUsage}} ({{.MemPerc}})")
+          echo "Post-inference memory: $MEM_PEAK"
+          echo "::notice title=Container Post-Inference Memory::$MEM_PEAK"
+          echo "- **Post-Inference Memory:** $MEM_PEAK" >> "$GITHUB_STEP_SUMMARY"
 
           echo "=== Checking Logs for Token Leaks ==="
           docker logs autovision_ci > /tmp/container.log 2>&1 || true
