@@ -1,12 +1,12 @@
 # AutoVision AI — Production Deployment Guide
 
-This guide documents the verified production deployment architecture for **AutoVision AI**:
-- **Frontend:** **Vercel** (React 19 + Vite SPA, `$0/month` Hobby Tier)
-- **Backend:** **Hugging Face Docker Spaces** (`cpu-basic`, 2 vCPU, **16 GB RAM**, `$0/month`)
+This guide documents the **100% free, no-credit-card-required** production deployment architecture for **AutoVision AI**:
+- **Frontend:** **Vercel (`Hobby`)** — React 19 + Vite SPA (`$0/month`, global CDN, automatic HTTPS)
+- **Backend:** **Render (`Free` Docker Web Service)** — FastAPI + YOLOv8n + ByteTrack + FFmpeg (`$0/month`, 512 MB RAM, 0.1 CPU, no credit card required)
 
-> [!IMPORTANT]
-> **Why Hugging Face Docker Spaces instead of Render Free Tier?**
-> Controlled benchmarking (`backend/tests/run_controlled_benchmark.py`) measured **639.50 MB** peak RSS memory on CPU for PyTorch + YOLOv8n + OpenCV. Render's Free Tier (and Starter Tier) provides only **512 MB RAM**, which causes Out-Of-Memory (OOM) failures. Hugging Face Docker Spaces (`cpu-basic`) provides **16 GB RAM** and **2 vCPU** for **$0/month**.
+> [!NOTE]
+> **Why Render Free (Docker)?**
+> Hugging Face Docker Spaces now requires a paid PRO subscription on new/free accounts, while Google Cloud Run and Oracle Cloud Always Free require a credit/debit card on file. We tested the optimized `Dockerfile` in GitHub Actions under a strict `--memory=512m --memory-swap=512m` limit ([Run #46594290611](https://github.com/Srinith074/autovision-ai/actions/runs/46594290611)), and it completed full 905-frame benchmark inference, H.264 encoding, and a 60-frame custom MP4 upload with `OOMKilled == false`.
 
 ---
 
@@ -18,9 +18,9 @@ This guide documents the verified production deployment architecture for **AutoV
         ├─────────────────────────────────────────────────┐
         ▼ (HTTPS)                                         ▼ (HTTPS)
 ┌──────────────────────────┐                    ┌──────────────────────────┐
-│     Vercel Frontend      │                    │  HF Docker Space Backend │
-│     (React 19 + Vite)    │ ──── API Calls ──> │ (FastAPI + YOLOv8 + FFmpeg)
-│  autovision.vercel.app   │                    │  <user>-autovision.hf.space
+│     Vercel Frontend      │                    │   Render Free Backend    │
+│     (React 19 + Vite)    │ ──── API Calls ──> │ (Docker: FastAPI + YOLO) │
+│  autovision.vercel.app   │                    │ autovision.onrender.com  │
 └──────────────────────────┘                    └──────────────────────────┘
                                                               │
                                                 ┌─────────────┴─────────────┐
@@ -31,71 +31,65 @@ This guide documents the verified production deployment architecture for **AutoV
 
 ---
 
-## 1. Backend Deployment: Hugging Face Docker Spaces (`cpu-basic`)
+## 1. Backend Deployment: Render Free (Docker Web Service)
 
-1. Create a new Space on [Hugging Face Spaces](https://huggingface.co/spaces):
-   - **SDK:** `Docker` (Blank template)
-   - **Hardware:** `CPU basic (2 vCPU, 16 GB RAM)` — **$0/month**
-   - **Visibility:** Public (required for free public portfolio API access and AGPL-3.0 open-source compliance)
-2. Ensure the Space's `README.md` YAML metadata header specifies port `8000` (matching the `Dockerfile`):
-   ```yaml
-   ---
-   title: AutoVision AI Backend
-   emoji: 🚗
-   colorFrom: blue
-   colorTo: indigo
-   sdk: docker
-   app_port: 8000
-   ---
-   ```
-3. Push the verified repository (`Dockerfile`, `backend/`, `input_video.mp4`) to the Space repository (or sync from GitHub).
-4. Configure **Variables & Secrets** in Space Settings:
-   | Variable | Value | Purpose |
+1. Sign in to [dashboard.render.com](https://dashboard.render.com) (no credit card required for Free tier).
+2. Click **New +** $\rightarrow$ **Web Service** $\rightarrow$ connect `Srinith074/autovision-ai`.
+3. Configure settings:
+   - **Name:** `autovision-ai-backend`
+   - **Branch:** `improvement/v2` (for preview) or `main` (after release merge)
+   - **Language / Runtime:** `Docker`
+   - **Root Directory:** `.` (repository root)
+   - **Dockerfile Path:** `./Dockerfile`
+   - **Instance Type:** `Free ($0/month)` — 512 MB RAM, 0.1 CPU
+   - **Health Check Path:** `/api/health`
+4. Add **Environment Variables**:
+   | Key | Value | Purpose |
    | :--- | :--- | :--- |
    | `AUTOVISION_ENV` | `production` | Disables localhost dev CORS origins |
    | `COMPUTE_DEVICE` | `cpu` | Forces CPU PyTorch inference |
-   | `TRUST_PROXY_HEADERS` | `true` | Extracts real client IP from `X-Forwarded-For` for rate limiting |
-   | `ALLOWED_ORIGINS` | `https://your-app.vercel.app` | Exact production frontend origin (no `*`) |
-   | `MAX_UPLOAD_SIZE_MB` | `250` | Maximum video upload size |
-   | `MAX_VIDEO_DURATION_SEC` | `300` | Maximum video duration (5 minutes) |
-   | `MAX_CONCURRENT_JOBS` | `1` | Single-worker inference to bound RAM & CPU |
-   | `MAX_QUEUED_JOBS` | `3` | Rejects burst traffic cleanly with HTTP 429 |
-   | `FILE_TTL_SECONDS` | `1800` | Automatic 30-minute cleanup of uploads/outputs |
-5. Verify the Space reaches `Running` and `https://<your-space>.hf.space/api/health` returns `{"status": "online", "model_loaded": true, "device": "cpu"}`.
+   | `TRUST_PROXY_HEADERS` | `true` | Extracts real client IP from `X-Forwarded-For` |
+   | `MODEL_PATH` | `/app/models/yolov8n.pt` | Uses pre-cached weights inside image |
+   | `ALLOWED_ORIGINS` | `https://your-app.vercel.app` | Exact Vercel preview/production URLs (comma-separated, no `*`) |
+   | `MAX_UPLOAD_SIZE_MB` | `100` | Safe upload cap for 512 MB container |
+   | `MAX_VIDEO_DURATION_SEC` | `120` | Safe duration cap for 0.1 CPU demo |
+   | `MAX_VIDEO_WIDTH` | `1920` | Max 1080p width to stay within 512 MB RAM |
+   | `MAX_VIDEO_HEIGHT` | `1080` | Max 1080p height to stay within 512 MB RAM |
+   | `MAX_CONCURRENT_JOBS` | `1` | Single-worker inference |
+   | `MAX_QUEUED_JOBS` | `2` | Rejects burst traffic cleanly with HTTP 429 |
+   | `FILE_TTL_SECONDS` | `1800` | Automatic 30-minute cleanup |
+
+5. Click **Create Web Service**. Wait for the Docker build and confirm `https://<your-service>.onrender.com/api/health` returns `{"status": "online", "model_loaded": true, "device": "cpu"}`.
 
 > [!NOTE]
-> **Cold Starts & Sleeping:** Free `cpu-basic` Spaces sleep after **48 hours** of no incoming traffic and wake in ~30–60 seconds on the next request. `yolov8n.pt` is pre-cached inside the Docker image (`/app/models/yolov8n.pt`) to minimize wake-up latency.
+> **Cold Starts & CPU Speed:** Render Free spins down after **15 minutes** of inactivity (~30–60s wake-up) and allocates **0.1 CPU**. Short 5–15s traffic clips process quickly, while the full 905-frame benchmark video may take ~2–4 minutes on 0.1 CPU.
 
 ---
 
-## 2. Frontend Deployment: Vercel (React 19 + Vite)
+## 2. Frontend Deployment: Vercel (`Hobby`)
 
-1. Log in to [Vercel](https://vercel.com) and import `Srinith074/autovision-ai`.
+1. Sign in to [vercel.com](https://vercel.com) and open your existing AutoVision AI project (or import `Srinith074/autovision-ai`).
 2. Configure **Project Settings**:
    - **Framework Preset:** `Vite`
    - **Root Directory:** `frontend`
    - **Node.js Version:** `24.x` (LTS)
    - **Build Command:** `npm run build`
    - **Output Directory:** `dist`
-   - **Production Branch:** Set to `main` (do not auto-deploy unverified feature branches until merged).
 3. Under **Environment Variables**, set:
-   - `VITE_API_URL`: `https://<your-space>.hf.space` *(no trailing slash)*
-4. `frontend/vercel.json` automatically configures SPA rewrites (`/(.*) -> /index.html`) and security headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `X-XSS-Protection: 1; mode=block`, `Referrer-Policy: no-referrer`).
+   - `VITE_API_URL`: `https://<your-service>.onrender.com` *(no trailing slash)*
+4. Deploy a **Preview** from `improvement/v2` first, add the exact preview URL to `ALLOWED_ORIGINS` on Render, and run the hosted smoke tests before merging into `main`.
 
 ---
 
 ## 3. Production Smoke Test Checklist
 
-After deploying to Vercel + Hugging Face Spaces, verify:
 - [ ] Public frontend loads over HTTPS with 0 console errors.
 - [ ] `GET /api/health` returns `200 OK`, `model_loaded: true`, `device: "cpu"`.
 - [ ] Benchmark detection (`input_video.mp4`) completes and shows progress updates.
 - [ ] Custom MP4 upload succeeds; corrupt/oversized/invalid-extension uploads are rejected (`400`/`413`).
 - [ ] All 5 vehicle class cards (`Car`, `Truck`, `Bus`, `Motorcycle`, `Bicycle`) render correctly.
-- [ ] Annotated H.264 video plays inline in Chrome (and Safari if available) and supports HTTP Range seeking.
-- [ ] Video download (`.mp4`) and CSV report download (`.csv`) succeed.
+- [ ] Annotated H.264 video plays inline and supports HTTP Range seeking.
+- [ ] Video download (`.mp4`) and CSV download (`.csv`) succeed.
 - [ ] Responsive mobile layout (`375px` / `390px`) has 0 horizontal overflow.
-- [ ] Refreshing browser restores active/completed session from `sessionStorage`.
-- [ ] Unauthenticated requests to `/api/status/{id}`, `/api/results/{id}`, `/api/stream/video/{id}`, and `/api/download/csv/{id}` return `401`/`403`.
-- [ ] Rapid repeated `/api/detect` or `/api/upload` requests trigger `429 Too Many Requests`.
-- [ ] Cold start wake-up after sleep recovers cleanly in the UI.
+- [ ] Browser refresh restores active/completed session from `sessionStorage`.
+- [ ] Unauthenticated requests return `401`/`403`; burst requests trigger `429`.
