@@ -31,10 +31,11 @@ WORKDIR /app
 RUN pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cpu
 
-# Copy and install application requirements, removing non-headless opencv-python pulled by ultralytics
+# Copy and install application requirements, then ensure only opencv-python-headless is installed
 COPY backend/requirements.txt /app/backend/requirements.txt
 RUN pip install --no-cache-dir -r /app/backend/requirements.txt && \
-    pip uninstall -y opencv-python || true
+    pip uninstall -y opencv-python && \
+    pip install --no-cache-dir --no-deps --force-reinstall "opencv-python-headless>=4.9.0"
 
 # Copy backend source code and benchmark input video
 COPY backend /app/backend
