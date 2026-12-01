@@ -15,9 +15,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     TRUST_PROXY_HEADERS=true \
     MODEL_PATH=/app/models/yolov8n.pt
 
-# Install required system dependencies: FFmpeg for H.264 video encoding and curl for healthcheck
+# Install minimal system dependencies (FFmpeg with libx264 is provided by imageio-ffmpeg)
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ffmpeg \
     curl \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*

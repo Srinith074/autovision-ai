@@ -102,8 +102,8 @@ jobs:
           USER_NAME=$(docker run --rm autovision-backend:ci whoami)
           echo "Container user: $USER_NAME"
           test "$USER_NAME" = "appuser"
-          docker run --rm autovision-backend:ci python -c "import torch, cv2, ultralytics, imageio_ffmpeg; assert not torch.cuda.is_available(); print('Torch:', torch.__version__, 'FFmpeg:', imageio_ffmpeg.get_ffmpeg_exe())"
-          docker run --rm autovision-backend:ci ffmpeg -version | head -n 2
+          docker run --rm autovision-backend:ci python -c "import torch, cv2, ultralytics, imageio_ffmpeg; assert not torch.cuda.is_available(); exe = imageio_ffmpeg.get_ffmpeg_exe(); print('Torch:', torch.__version__, 'FFmpeg:', exe)"
+          docker run --rm autovision-backend:ci python -c "import subprocess, imageio_ffmpeg; out = subprocess.check_output([imageio_ffmpeg.get_ffmpeg_exe(), '-version']).decode(); print(out.splitlines()[0])"
 
       - name: Start container and run smoke tests + memory measurement
         run: |
@@ -138,11 +138,24 @@ jobs:
           echo "::notice title=Container Baseline Memory::$MEM_BASE"
           echo "- **Baseline Memory:** $MEM_BASE" >> "$GITHUB_STEP_SUMMARY"
 
-          echo "=== Running Container Smoke Tests ==="
+          echo "=== Running Container Smoke Tests (Benchmark + Custom Upload + Peak Memory Sampling) ==="
           python3 - << 'PYEOF'
-          import json, time, urllib.request, urllib.error
+          import json, os, subprocess, tempfile, time, urllib.request, urllib.error
 
           BASE = "http://127.0.0.1:8000"
+
+          def sample_mem_mib() -> float:
+              out = subprocess.check_output(
+                  ["docker", "stats", "--no-stream", "autovision_ci", "--format", "{{.MemUsage}}"]
+              ).decode().strip()
+              # Format: "203.1MiB / 15.6GiB" or "1.02GiB / 15.6GiB"
+              used = out.split("/")[0].strip()
+              if used.endswith("GiB"):
+                  return float(used[:-3]) * 1024.0
+              if used.endswith("MiB"):
+                  return float(used[:-3])
+              return 0.0
+
           health = json.loads(urllib.request.urlopen(f"{BASE}/api/health").read())
           assert health["status"] == "online"
           assert health["model_loaded"] is True
@@ -157,7 +170,7 @@ jobs:
           with urllib.request.urlopen(evil_req) as r:
               assert r.headers.get("Access-Control-Allow-Origin") is None
 
-          # Start sample video detection
+          # 1. Benchmark video detection + continuous peak memory sampling
           det_req = urllib.request.Request(
               f"{BASE}/api/detect",
               data=json.dumps({"use_sample": True, "conf_threshold": 0.35}).encode(),
@@ -174,8 +187,9 @@ jobs:
           except urllib.error.HTTPError as e:
               assert e.code == 401
 
-          # Poll to completion
+          peak_bench_mib = sample_mem_mib()
           for _ in range(90):
+              peak_bench_mib = max(peak_bench_mib, sample_mem_mib())
               st_req = urllib.request.Request(f"{BASE}/api/status/{sid}", headers={"X-Session-Token": tok})
               st = json.loads(urllib.request.urlopen(st_req).read())
               if st["status"] == "completed":
@@ -184,7 +198,8 @@ jobs:
                   raise AssertionError(st.get("error"))
               time.sleep(2)
           assert st["status"] == "completed", f"Timed out: {st}"
-          print(f"::notice title=CPU Container Performance::{st['processed_frames']} frames in {st['duration_seconds']}s ({st['current_fps']} FPS), {st['total_vehicles']} vehicles, encoder={st.get('encoder_backend', 'h264')}")
+          peak_bench_mib = max(peak_bench_mib, sample_mem_mib())
+          print(f"Benchmark completed: {st['processed_frames']} frames in {st['duration_seconds']}s ({st['current_fps']} FPS), peak={peak_bench_mib:.1f} MiB")
 
           # Verify H.264 stream with HTTP Range
           range_req = urllib.request.Request(
@@ -194,7 +209,6 @@ jobs:
           with urllib.request.urlopen(range_req) as r:
               assert r.status in (200, 206)
               assert "video/mp4" in r.headers.get("Content-Type", "")
-              print(f"::notice title=H.264 Range Stream::HTTP {r.status}, Content-Type={r.headers.get('Content-Type')}")
 
           # Verify CSV download
           csv_req = urllib.request.Request(f"{BASE}/api/download/csv/{sid}", headers={"X-Session-Token": tok})
@@ -202,7 +216,64 @@ jobs:
               assert r.status == 200
               csv_len = len(r.read())
               assert csv_len > 0
-              print(f"::notice title=Smoke Tests::All container smoke tests passed (CSV={csv_len} bytes)")
+
+          # 2. Custom video upload test (60 frames, 640x480) + peak memory sampling
+          custom_mp4 = "/tmp/custom_test.mp4"
+          subprocess.check_call([
+              "docker", "exec", "autovision_ci", "python", "-c",
+              "import cv2, numpy as np; w=cv2.VideoWriter('/tmp/custom_test.mp4', cv2.VideoWriter_fourcc(*'mp4v'), 24.0, (640,480)); [w.write(np.full((480,640,3),(i*4%255,100,150),dtype=np.uint8)) for i in range(60)]; w.release()"
+          ])
+          subprocess.check_call(["docker", "cp", "autovision_ci:/tmp/custom_test.mp4", custom_mp4])
+          with open(custom_mp4, "rb") as f:
+              video_bytes = f.read()
+
+          boundary = "----AutoVisionCIUpload"
+          body = (
+              f"--{boundary}\r\n"
+              f'Content-Disposition: form-data; name="file"; filename="custom_640x480.mp4"\r\n'
+              f"Content-Type: video/mp4\r\n\r\n"
+          ).encode() + video_bytes + f"\r\n--{boundary}--\r\n".encode()
+
+          up_req = urllib.request.Request(
+              f"{BASE}/api/upload",
+              data=body,
+              headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+          )
+          up_res = json.loads(urllib.request.urlopen(up_req).read())
+          assert up_res["success"] is True
+
+          det2_req = urllib.request.Request(
+              f"{BASE}/api/detect",
+              data=json.dumps({
+                  "upload_id": up_res["upload_id"],
+                  "upload_token": up_res["upload_token"],
+                  "conf_threshold": 0.30,
+              }).encode(),
+              headers={"Content-Type": "application/json"},
+          )
+          det2 = json.loads(urllib.request.urlopen(det2_req).read())
+          sid2, tok2 = det2["session_id"], det2["session_token"]
+
+          peak_custom_mib = sample_mem_mib()
+          for _ in range(60):
+              peak_custom_mib = max(peak_custom_mib, sample_mem_mib())
+              st2_req = urllib.request.Request(f"{BASE}/api/status/{sid2}", headers={"X-Session-Token": tok2})
+              st2 = json.loads(urllib.request.urlopen(st2_req).read())
+              if st2["status"] == "completed":
+                  break
+              if st2["status"] == "failed":
+                  raise AssertionError(st2.get("error"))
+              time.sleep(1)
+          assert st2["status"] == "completed", f"Custom video timed out: {st2}"
+          peak_custom_mib = max(peak_custom_mib, sample_mem_mib())
+          print(f"Custom video completed: {st2['processed_frames']} frames in {st2['duration_seconds']}s ({st2['current_fps']} FPS), peak={peak_custom_mib:.1f} MiB")
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a") as sf:
+                  sf.write(f"- **Benchmark (905 frames):** {st['duration_seconds']}s ({st['current_fps']} FPS), Peak RAM: {peak_bench_mib:.1f} MiB\n")
+                  sf.write(f"- **Custom Upload (60 frames 640x480):** {st2['duration_seconds']}s ({st2['current_fps']} FPS), Peak RAM: {peak_custom_mib:.1f} MiB\n")
+                  sf.write(f"- **Smoke Tests:** CORS, 401 Auth, H.264 Range Stream, CSV ({csv_len} bytes) PASSED\n")
           PYEOF
 
           echo "=== Container Memory During/After Processing ==="
