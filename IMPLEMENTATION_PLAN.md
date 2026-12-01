@@ -71,12 +71,18 @@ All Phase 5 requirements implemented and verified on the `improvement/v2` branch
 
 ---
 
-## Phase 6 — Automated Testing Suite & Verification (Priority: P1 — Ready for Approval)
+## Phase 6 — Automated Testing Suite & Verification (Status: COMPLETED & VERIFIED)
 
-Implement and run automated `pytest` + frontend build/lint + localhost E2E tests covering health, upload validation (valid, corrupt, empty, oversized, traversal), session token isolation (`401`/`403`), `video_path` rejection, bounded concurrency without Track ID leakage, ByteTrack + multi-class voting, CSV/API parity, H.264 video streamability, TTL cleanup, and React production build.
+All Phase 6 requirements implemented and verified on the `improvement/v2` branch and documented in [TESTING.md](./TESTING.md):
+1. **Unified Test Framework:** Created `pytest.ini` and `backend/tests/conftest.py` with isolated fixtures and marker separation (`unit`, `security`, `ml`, `integration`, `live_server`, `benchmark`).
+2. **Backend Unit, Security, ML & Integration Suites:** Implemented `test_unit_security_and_storage.py`, `test_security_regressions.py`, `test_ml_pipeline.py`, and `test_integration_workflow.py`. Added `UvicornAccessSanitizer` in `backend/app/main.py` to redact `?token=` query parameters from Uvicorn access logs.
+3. **Coverage & Results:** Default CI suite passed **37/37** (7 `live_server` deselected) in 4.59s with **70% total branch+line coverage** (`security.py` 77%, `pipeline.py` 71%, `main.py` 67%). Full suite with live server passed **44/44** in 43.21s.
+4. **Controlled Hardware Benchmarks:** Executed 3-run controlled benchmark (`run_controlled_benchmark.py`), resolving earlier single-run variances and updating `ML_EVALUATION.md` and `README.md` with median/min/max figures and preliminary ground-truth caveats.
+5. **Frontend & Dependency Audits:** `oxlint` (0 warnings/errors), `vite build` (179ms), `test_frontend_e2e.mjs` (all 7 Chrome CDP stages), `pip check` (0 broken requirements), and `npm audit` (0 vulnerabilities) all passed.
+6. **CI Workflow:** Created `.github/workflows/ci.yml` for automated Python 3.11 + Node 24 checks on pushes and PRs.
 
 ---
 
-## Phase 7 — Deployment Preparation (Priority: P2)
+## Phase 7 — Deployment Preparation (Priority: P2 — Ready for Approval)
 
 Evaluate Render Free Tier (512 MB RAM vs ~415 MB measured RSS) vs Render Starter / Hugging Face Spaces, optimize memory (`MAX_CONCURRENT_JOBS=1`, `gc.collect()`, optional frame resize cap, CPU PyTorch wheel), fix `render.yaml` (`rootDir` at repo root so `input_video.mp4` resolves), review Ultralytics AGPL-3.0 + sample video rights, and finalize `README.md`, `DEPLOYMENT.md`, and a deployment checklist.

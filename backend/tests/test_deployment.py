@@ -13,6 +13,10 @@ import sys
 import urllib.error
 import urllib.request
 
+import pytest
+
+pytestmark = pytest.mark.live_server
+
 BASE_URL = os.environ.get("AUTOVISION_TEST_URL", "http://127.0.0.1:8000").rstrip("/")
 
 

@@ -23,21 +23,25 @@ This report documents the rigorous evaluation of the improved AutoVision AI deep
 
 ---
 
-## 2. Hardware Acceleration Benchmark: CPU vs Apple MPS
+## 2. Reproducible Hardware Acceleration Benchmark: CPU vs Apple MPS
 
-All benchmark runs were conducted on the benchmark video (`input_video.mp4`, 640x352, 24.01 FPS) under identical conditions, preceded by a 20-frame warm-up run.
+To resolve differing single-run measurements across earlier phases, a multi-run controlled benchmark suite (`backend/tests/run_controlled_benchmark.py`) was executed under identical hardware and software conditions:
+- **Video:** `input_video.mp4` (300 frames evaluated per run, 640×352, 24.01 FPS)
+- **Model & Threshold:** `yolov8n.pt`, `conf = 0.30`, `min_track_frames = 3`
+- **Protocol:** 1 warm-up run (50 frames) followed by **3 measured runs** per device (`gc.collect()` and MPS cache cleared between runs)
+- **Environment:** PyTorch 2.15.0, Ultralytics 8.4.222, OpenCV 5.1.0, Python 3.11.15 on macOS ARM64 (Apple Silicon)
 
-| Metric | CPU (ARM64) | Apple Silicon GPU (MPS) | Speedup / Impact |
+| Metric | CPU (ARM64) Median [Min–Max] | Apple MPS Median [Min–Max] | Speedup / Impact |
 | :--- | :--- | :--- | :--- |
-| **Inference Time (120 frames)** | 1.997 s | 1.048 s | **1.91x faster** |
-| **Pure Inference FPS** | **60.1 FPS** | **114.5 FPS** | **+90.5% throughput** |
-| **End-to-End Duration (120 frames)** | 2.158 s | 1.252 s | **1.72x faster** |
-| **End-to-End Processing FPS** | **55.6 FPS** | **95.8 FPS** | **+72.3% throughput** |
-| **Peak Resident Memory (RSS)** | 635.30 MB | 693.59 MB | +58.29 MB (MPS buffers) |
-| **Tracker Determinism** | 14 tracks (55.7% conf) | 14 tracks (55.7% conf) | **Identical output** |
+| **Pure Inference FPS** | **61.09 FPS** [59.77–61.50] | **117.88 FPS** [117.33–118.19] | **1.93x faster** (+93.0%) |
+| **Pure Inference Duration (300 frames)** | **4.91 s** [4.88–5.02] | **2.54 s** [2.54–2.56] | **48.3% faster** |
+| **End-to-End Processing FPS** | **56.63 FPS** [53.78–56.88] | **71.65 FPS** [66.66–91.83] | **1.27x faster** (+26.5%) |
+| **End-to-End Duration (300 frames)** | **5.30 s** [5.27–5.58] | **4.19 s** [3.27–4.50] | **20.9% faster** |
+| **Peak Resident Memory (RSS)** | 639.50 MB | 816.44 MB | +176.94 MB (MPS tensors) |
+| **Tracker Determinism** | 21 tracks (56.1% conf) | 21 tracks (56.1% conf) | **Identical output** |
 
 > [!NOTE]
-> End-to-end processing includes OpenCV video decoding, PyTorch YOLOv8 forward pass, ByteTrack Kalman association, high-contrast HUD drawing, and FFmpeg rawvideo H.264 pipe encoding.
+> *Why End-to-End FPS scales less than Pure Inference FPS:* End-to-end processing includes OpenCV decoding, ByteTrack Kalman association, HUD rendering, and FFmpeg `libx264` CPU encoding via pipe. Because FFmpeg H.264 encoding and CPU/GPU frame synchronization remain constant overhead (~1.6s), MPS GPU acceleration delivers a 1.93x inference speedup and a 1.27x end-to-end speedup. Raw machine-readable logs are saved in `docs/benchmark_results.json`.
 
 ---
 
@@ -81,19 +85,22 @@ To establish an un-fabricated, ground-truth benchmark, frames 1 through 120 (5.0
 - **False Negatives ($FN$):** 0 (No physical vehicle was missed).
 - **Tracking Fragmentations ($FP$):** 4 tracks (TID 8, 12, 19, 24). These occur in the far camera horizon (`y ≈ 90–105px`) where atmospheric haze and low pixel density cause distant vehicles to drop below the 0.30 confidence threshold for 1–2 frames before re-initializing as new tracks.
 
-### Quantitative Accuracy Metrics
+### Quantitative Evaluation Metrics (Preliminary — Single-Clip Manual Annotation)
+
+> [!IMPORTANT]
+> The metrics below reflect a preliminary evaluation on a single 120-frame (5.0 s) clip containing 10 manually catalogued physical cars. They are **not** generalized across all 5 vehicle classes (`Truck`, `Bus`, `Motorcycle`, `Bicycle` had 0 ground-truth instances in this clip). Mean detection confidence (**55.7%**) measures internal model certainty, not classification or counting accuracy.
 
 | Metric | Formula | Value | Analysis |
 | :--- | :--- | :--- | :--- |
-| **Ground-Truth Vehicle Count ($GT$)** | Manual count | **10** | Physical vehicles in scene |
+| **Ground-Truth Vehicle Count ($GT$)** | Manual count | **10** | Physical vehicles in 120-frame scene |
 | **Predicted Unique Tracks ($Pred$)** | MOT Track IDs | **14** | Filtered tracks ($\ge 3$ frames) |
-| **Absolute Counting Error** | $\|Pred - GT\|$ | **4** | 4 horizon fragmentations |
+| **Absolute Counting Error** | $\|Pred - GT\|$ | **4** | 4 horizon fragmentations (+40% overestimation) |
 | **Counting Percentage Error** | $\frac{\|Pred - GT\|}{GT} \times 100$ | **40.0%** | Characteristic of open highway horizon without entry gates |
-| **Vehicle Classification Accuracy** | $\frac{\text{Correct Class}}{\text{Total Valid Tracks}}$ | **100.0%** | 14 / 14 tracks correctly classified as `Car` |
+| **Observed Class Accuracy (Car only)** | $\frac{\text{Correct Class}}{\text{Total Valid Tracks}}$ | **100.0%** *(preliminary, Car-only)* | 14 / 14 tracks classified as `Car` (other classes untested in clip) |
 | **Track Precision (Trajectory Level)** | $\frac{TP}{TP + FP}$ | **71.4%** | 10 true vehicles / 14 tracks |
-| **Track Recall (Detection Level)** | $\frac{TP}{TP + FN}$ | **100.0%** | Zero missed vehicles |
-| **F1 Score** | $2 \times \frac{P \times R}{P + R}$ | **0.833 (83.3%)** | Robust balance of precision and recall |
-| **Mean Detection Confidence** | $\frac{1}{N}\sum \text{conf}_i$ | **55.7%** | Internal model detection confidence |
+| **Track Recall (Detection Level)** | $\frac{TP}{TP + FN}$ | **100.0%** | Zero missed physical vehicles |
+| **F1 Score** | $2 \times \frac{P \times R}{P + R}$ | **0.833 (83.3%)** | Trajectory-level balance |
+| **Mean Detection Confidence** | $\frac{1}{N}\sum \text{conf}_i$ | **55.7%** | Internal model confidence (distinct from accuracy) |
 
 ---
 

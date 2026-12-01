@@ -1,0 +1,92 @@
+{
+  "cpu": {
+    "device": "cpu",
+    "runs_count": 3,
+    "frames_per_run": 300,
+    "inference_fps": {
+      "median": 61.09,
+      "min": 59.77,
+      "max": 61.5,
+      "values": [
+        59.77,
+        61.09,
+        61.5
+      ]
+    },
+    "e2e_fps": {
+      "median": 56.63,
+      "min": 53.78,
+      "max": 56.88,
+      "values": [
+        53.78,
+        56.63,
+        56.88
+      ]
+    },
+    "e2e_duration_s": {
+      "median": 5.3,
+      "min": 5.27,
+      "max": 5.58
+    },
+    "inference_duration_s": {
+      "median": 4.91,
+      "min": 4.88,
+      "max": 5.02
+    },
+    "peak_rss_mb": 639.5,
+    "tracked_vehicles": 21,
+    "class_counts": {
+      "Car": 21,
+      "Truck": 0,
+      "Bus": 0,
+      "Motorcycle": 0,
+      "Bicycle": 0
+    },
+    "mean_confidence": 56.1
+  },
+  "mps": {
+    "device": "mps",
+    "runs_count": 3,
+    "frames_per_run": 300,
+    "inference_fps": {
+      "median": 117.88,
+      "min": 117.33,
+      "max": 118.19,
+      "values": [
+        117.33,
+        118.19,
+        117.88
+      ]
+    },
+    "e2e_fps": {
+      "median": 71.65,
+      "min": 66.66,
+      "max": 91.83,
+      "values": [
+        71.65,
+        91.83,
+        66.66
+      ]
+    },
+    "e2e_duration_s": {
+      "median": 4.19,
+      "min": 3.27,
+      "max": 4.5
+    },
+    "inference_duration_s": {
+      "median": 2.54,
+      "min": 2.54,
+      "max": 2.56
+    },
+    "peak_rss_mb": 816.44,
+    "tracked_vehicles": 21,
+    "class_counts": {
+      "Car": 21,
+      "Truck": 0,
+      "Bus": 0,
+      "Motorcycle": 0,
+      "Bicycle": 0
+    },
+    "mean_confidence": 56.1
+  }
+}

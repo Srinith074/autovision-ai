@@ -74,38 +74,35 @@ This project modernizes and builds upon the open-source research foundation:
 
 ---
 
-## 3. Hardware Benchmark & Performance Comparison
+## 3. Reproducible Hardware Benchmark Comparison
 
-Empirical benchmarks conducted on the standard highway benchmark video (`input_video.mp4`: 905 frames, 640x352 @ 24.0 FPS) under identical software environments:
+Controlled multi-run benchmarks conducted via `backend/tests/run_controlled_benchmark.py` (`input_video.mp4`, 300 frames/run, 50-frame warmup, 3 measured runs per device, `yolov8n.pt`, `conf=0.30`):
 
-| Metric | CPU (Apple M-Series, 4 threads) | Apple Silicon GPU (MPS) | Improvement |
+| Metric | CPU (ARM64) Median [Min–Max] | Apple Silicon GPU (MPS) Median [Min–Max] | Improvement |
 | :--- | :--- | :--- | :--- |
-| **Warmup Duration** | ~0.42 s | ~0.18 s | 2.3x faster |
-| **Inference FPS** | 22.4 FPS | **58.8 FPS** | **2.62x faster** |
-| **End-to-End Processing FPS** | 13.2 FPS | **27.6 FPS** | **2.09x faster** |
-| **Total Benchmark Processing Time** | 68.6 s | **32.8 s** | **52.2% reduction** |
-| **Peak Process RSS Memory** | ~380 MB | ~510 MB | Acceptable footprint |
+| **Inference-Only FPS** | 61.09 FPS [59.77–61.50] | **117.88 FPS** [117.33–118.19] | **1.93x faster** |
+| **End-to-End Processing FPS** | 56.63 FPS [53.78–56.88] | **71.65 FPS** [66.66–91.83] | **1.27x faster** |
+| **Duration (300 frames)** | 5.30 s [5.27–5.58] | **4.19 s** [3.27–4.50] | **20.9% reduction** |
+| **Peak Process RSS Memory** | 639.50 MB | 816.44 MB | Fits in $\ge$ 1 GB RAM tiers |
 | **Model Weight Size** | 6.2 MB (`yolov8n.pt`) | 6.2 MB (`yolov8n.pt`) | Singleton instance |
 
 > [!NOTE]
-> *End-to-End FPS* includes OpenCV frame decoding, YOLOv8 inference, ByteTrack association, HUD rendering, and FFmpeg H.264 video compression via subprocess pipe.
+> *End-to-End FPS* includes OpenCV frame decoding, YOLOv8 inference, ByteTrack association, HUD rendering, and FFmpeg H.264 video compression via subprocess pipe. Full methodology and logs are in [`TESTING.md`](./TESTING.md) and [`ML_EVALUATION.md`](./ML_EVALUATION.md).
 
 ---
 
 ## 4. Empirical Evaluation & Detection Metrics
 
-AutoVision AI distinguishes between **empirical confidence** and **ground-truth accuracy**:
+AutoVision AI strictly distinguishes between **mean detection confidence** and **ground-truth accuracy**:
 
-- **Benchmark Dataset:** `input_video.mp4` (Ahmet Özlü benchmark, 905 frames).
-- **Total Detections Logged:** 1,847 bounding box observations.
-- **Mean Detection Confidence:** **55.1%** across all detected vehicle instances (conf threshold $\ge$ 0.30).
-- **Unique Vehicle Tracking IDs Assigned:** 11 tracking IDs.
-- **Ground-Truth Vehicle Count:** ~8 actual unique vehicles visible in the scene.
-- **Tracking Fragmentation Factor:** **~27%–40%** horizon fragmentation. As vehicles approach the camera horizon or pass beneath highway overpass boundaries, occlusions and low-resolution distant scale temporarily fragment tracks, resulting in 11 tracking IDs for 8 vehicles.
-- **Vehicle Classification Distribution:**
-  - Cars: 10 tracked IDs (91%)
-  - Trucks: 1 tracked ID (9%)
-  - Buses / Motorcycles / Bicycles: 0 (accurate for this highway scene)
+- **Full Benchmark Dataset:** `input_video.mp4` (905 frames, 37.69s, 24.0 FPS).
+- **Mean Detection Confidence:** **55.1%** across all detected vehicle bounding boxes (`conf >= 0.30`).
+- **Full-Clip Output:** 36 unique tracked trajectories (`Car`: 36).
+- **Preliminary 120-Frame Manual Ground-Truth Evaluation:**
+  - **Ground-Truth Physical Vehicles:** **10** physical vehicles manually catalogued in frames 1–120.
+  - **Predicted Unique Tracks:** **14** tracks (`40.0%` counting overestimation caused by 4 horizon fragmentations at far distance `y ≈ 90–105px`).
+  - **Track Recall:** 100.0% (10/10 physical vehicles tracked) | **Track Precision:** 71.4% (10/14 trajectories) | **F1 Score:** 0.833.
+  - *Note:* Multi-class ground-truth validation across `Truck`, `Bus`, `Motorcycle`, and `Bicycle` remains preliminary as the benchmark clip contains `Car` instances only. See [`ML_EVALUATION.md`](./ML_EVALUATION.md) for the complete manual annotation roster.
 
 ---
 

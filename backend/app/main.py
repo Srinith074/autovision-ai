@@ -6,6 +6,7 @@ isolation, bounded concurrency, rate limiting, and automatic TTL cleanup.
 """
 import logging
 import os
+import re
 import secrets
 import sys
 import threading
@@ -44,6 +45,22 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
 logger = logging.getLogger("autovision.api")
+
+
+class UvicornAccessSanitizer(logging.Filter):
+    """Filter out capability tokens from Uvicorn access log query strings."""
+    TOKEN_QUERY_PATTERN = re.compile(r"([?&]token=)[^& \t\n\r]+")
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if record.args and len(record.args) >= 3:
+            args_list = list(record.args)
+            if isinstance(args_list[2], str):
+                args_list[2] = self.TOKEN_QUERY_PATTERN.sub(r"\1[REDACTED]", args_list[2])
+                record.args = tuple(args_list)
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(UvicornAccessSanitizer())
 
 # Dynamically resolve project root directory
 FILE_PARENT3 = Path(__file__).resolve().parent.parent.parent

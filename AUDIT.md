@@ -172,3 +172,17 @@ All Phase 5 repository cleanup and hygiene objectives were implemented and verif
 - **Documentation:** Modernized root `README.md` with Mermaid architecture diagram, hardware benchmarks, and quickstart instructions. Documented full cleanup details in [REPOSITORY_CLEANUP.md](./REPOSITORY_CLEANUP.md).
 - **Secret Scan:** Verified 0 secrets or sensitive tokens across Git history.
 
+---
+
+## 10. Phase 6 Automated Testing Suite & Verification (PASSED)
+
+All Phase 6 automated testing, benchmarking, dependency audit, and CI workflow objectives were completed and verified on the `improvement/v2` branch and documented in [TESTING.md](./TESTING.md):
+- **Unified Pytest Framework:** Configured `pytest.ini` and `backend/tests/conftest.py` with marker separation (`unit`, `security`, `ml`, `integration`, `live_server`, `benchmark`, `slow`).
+- **Backend Unit & Security Tests:** Added `test_unit_security_and_storage.py` (20 tests) and `test_security_regressions.py` (6 tests) covering sanitization, UUID validation, capability tokens, path containment, rate limiting, TTL cleanup, active job file protection, CORS, and `UvicornAccessSanitizer` query token redaction in `backend/app/main.py`.
+- **ML & Integration Tests:** Added `test_ml_pipeline.py` (7 tests) and `test_integration_workflow.py` (3 tests) covering ByteTrack YAML, tracker isolation, confidence voting, H.264 encoder, HTTP Range streaming, and full upload-to-export lifecycle.
+- **Coverage Results (`pytest-cov`):** 37 passed, 7 `live_server` deselected in 4.59s; **70% total branch+line coverage** across `backend/app` (`security.py` 77%, `pipeline.py` 71%, `main.py` 67%). Full run including `live_server` scripts passed 44/44 in 43.21s.
+- **Reproducible Benchmarks:** Executed 3 measured runs + 1 warmup per device via `run_controlled_benchmark.py` (300 frames, `yolov8n.pt`, `conf=0.30`): CPU median **61.09 Inference FPS / 56.63 E2E FPS** (639.5 MB RSS); Apple MPS median **117.88 Inference FPS / 71.65 E2E FPS** (816.44 MB RSS). Results saved in `docs/benchmark_results.json`.
+- **Dependency & Security Audits:** `pip check` passed with 0 broken requirements; `npm audit` passed with 0 vulnerabilities.
+- **CI Workflow:** Created `.github/workflows/ci.yml` (Python 3.11 CPU backend tests + Node 24 frontend lint/build/audit). Not yet executed on GitHub Actions.
+- **Frontend E2E:** `test_frontend_e2e.mjs` passed all 7 Chrome CDP stages; `oxlint` 0 warnings/0 errors; `tsc -b && vite build` passed.
+
